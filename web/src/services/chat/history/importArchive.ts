@@ -107,15 +107,25 @@ const isOfficialPackageEntry = (path: string) =>
   path === OFFICIAL_CONVERSATIONS_PATH || path.endsWith('/conversations.json')
 
 export const importArchive = async (file: File): Promise<void> => {
+  const imported = new Set<string>()
+  const saveOfficialSessions = async (
+    sessions: ReturnType<typeof parseOfficialDeepSeekConversations>
+  ) => {
+    for (const session of sessions) {
+      if (imported.has(session.id)) {
+        continue
+      }
+      imported.add(session.id)
+      await db.putStagingSession(session)
+    }
+  }
+
   if (!(await isZipFile(file))) {
     const sessions = parseOfficialDeepSeekConversations(await parseJsonFile(file))
-    for (const session of sessions) {
-      await db.addStagingSession(session)
-    }
+    await saveOfficialSessions(sessions)
     return
   }
 
-  const imported = new Set<string>()
   const images = new Map<string, string>()
   const stored = new Map<string, string>()
   let manifest = false
@@ -152,10 +162,7 @@ export const importArchive = async (file: File): Promise<void> => {
         }
         if (isOfficialPackageEntry(path)) {
           officialMode = true
-          const sessions = parseOfficialDeepSeekConversations(await readJson(entry))
-          for (const session of sessions) {
-            await db.addStagingSession(session)
-          }
+          await saveOfficialSessions(parseOfficialDeepSeekConversations(await readJson(entry)))
           continue
         }
         fail('backupUnrecognized')
@@ -163,10 +170,7 @@ export const importArchive = async (file: File): Promise<void> => {
 
       if (officialMode) {
         if (isOfficialPackageEntry(path)) {
-          const sessions = parseOfficialDeepSeekConversations(await readJson(entry))
-          for (const session of sessions) {
-            await db.addStagingSession(session)
-          }
+          await saveOfficialSessions(parseOfficialDeepSeekConversations(await readJson(entry)))
         } else {
           await skipEntry(entry)
         }

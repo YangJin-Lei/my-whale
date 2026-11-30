@@ -678,3 +678,42 @@ export const IconCompressOutline16 = () => (
     />
   </svg>
 )
+
+export const IconDocumentOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path
+      d="M3.75 2.25H9.5L12.75 5.5V13.25C12.75 13.8023 12.3023 14.25 11.75 14.25H3.75C3.19772 14.25 2.75 13.8023 2.75 13.25V3.25C2.75 2.69772 3.19772 2.25 3.75 2.25Z"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M9.25 2.25V5.75H12.75M5.25 8.25H10.5M5.25 10.75H9.25"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+)
+
+export const IconSlidesOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <rect
+      x="1.75"
+      y="2.75"
+      width="12.5"
+      height="8.5"
+      rx="1.5"
+      stroke="currentColor"
+      strokeWidth="1.3"
+    />
+    <path
+      d="M4.75 13.75H11.25M8 11.25V13.75M4.5 6.25H7.75M4.5 8.5H6.5M9.5 6L11.5 7.25L9.5 8.5V6Z"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+)

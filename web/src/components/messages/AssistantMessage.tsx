@@ -20,6 +20,7 @@ import { SiteThumbnails } from '../search/SiteLogo.js'
 import { toggleSearchPanel, useSearchPanel } from '../search/searchPanelState.js'
 import { ReadAloudButton } from './ReadAloudButton.js'
 import { CopyButton } from './CopyButton.js'
+import { OfficeExportActions } from './OfficeExportActions.js'
 import { ReplyArea } from './ReplyArea.js'
 import { useReplyView } from './useReplyView.js'
 import {
@@ -177,6 +178,9 @@ export const AssistantMessage = memo(function AssistantMessage({
             />
             {responseText && !refused ? (
               <RememberAction sessionId={sessionId} text={responseText} />
+            ) : null}
+            {answer?.markdown && !refused ? (
+              <OfficeExportActions markdown={answer.markdown} />
             ) : null}
           </div>
           {isLast && canContinueReply(message) ? (

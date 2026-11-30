@@ -172,6 +172,11 @@ export type Session = {
   personaNotices?: PersonaNotice[]
   /** 分档上下文压缩状态（只裁剪请求历史，不删除本地原文） */
   compaction?: SessionCompaction
+  /** 桌宠聊天室保存的会话元数据；存在时主界面继续按多桌宠群聊方式回复 */
+  petRoom?: {
+    roomId: string
+    memberIds: string[]
+  }
 }
 
 /** 会话列表元数据；消息只在打开会话时加载。 */

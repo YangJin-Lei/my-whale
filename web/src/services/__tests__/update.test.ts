@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { isNewerVersion } from '../update.js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { __testOnly, isNewerVersion } from '../update.js'
 
 describe('isNewerVersion', () => {
   it('compares patch versions numerically instead of lexically', () => {
@@ -30,5 +30,48 @@ describe('isNewerVersion', () => {
   it('uses the first three numeric parts', () => {
     expect(isNewerVersion('1.2.3.4', '1.2.3')).toBe(false)
     expect(isNewerVersion('1.2.4.0', '1.2.3')).toBe(true)
+  })
+})
+
+describe('extractReleaseAssets', () => {
+  it('extracts sha256 digests for android, windows, and macos installers', () => {
+    const out = __testOnly.extractReleaseAssets('v0.2.1', [
+      {
+        browser_download_url:
+          'https://github.com/YangJin-Lei/my-whale/releases/download/v0.2.1/my-whale-v0.2.1-android.apk',
+        digest: 'sha256:aaaa1111',
+      },
+      {
+        browser_download_url:
+          'https://github.com/YangJin-Lei/my-whale/releases/download/v0.2.1/my-whale_0.2.1_x64-setup.exe',
+        digest: 'sha256:bbbb2222',
+      },
+      {
+        browser_download_url:
+          'https://github.com/YangJin-Lei/my-whale/releases/download/v0.2.1/my-whale_0.2.1_aarch64.dmg',
+        digest: 'sha256:cccc3333',
+      },
+    ])
+    expect(out.androidSha256).toBe('aaaa1111')
+    expect(out.windowsSha256).toBe('bbbb2222')
+    expect(out.macosSha256).toBe('cccc3333')
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('rejects unverified newer tags when release tag verification fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        if (input.includes('version.json')) {
+          return new Response(JSON.stringify({ tag_name: 'v9.9.9' }), { status: 200 })
+        }
+        return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 })
+      })
+    )
+    const meta = await __testOnly.fetchLatestReleaseMeta()
+    expect(meta).toBeNull()
   })
 })

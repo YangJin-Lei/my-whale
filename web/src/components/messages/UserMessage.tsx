@@ -61,11 +61,12 @@ export const UserMessage = memo(function UserMessage({
     }
   }
 
+  const trimmedContent = message.content.trim()
   if (
     message.isSystemNotice ||
     (!message.files.length &&
-      /^【[^】]+】$/.test(message.content.trim()) &&
-      message.content.includes('聊天室'))
+      /^[[【][^\]】]+[\]】]$/.test(trimmedContent) &&
+      (trimmedContent.includes('聊天室') || trimmedContent.toLowerCase().includes('chatroom')))
   ) {
     return (
       <div className={clsx(styles.systemRow, isFirst && styles.isFirst)}>

@@ -244,8 +244,9 @@ public class LocalCacheServer {
         throws Exception {
         JSONObject body = new JSONObject(new String(reqBody, StandardCharsets.UTF_8));
         JSONArray incomingTools = body.optJSONArray("tools");
-        boolean wantsSearch = hasTool(incomingTools, "deepseek_web_search");
-        boolean wantsReadUrl = hasTool(incomingTools, "deepseek_read_url");
+        boolean useBuiltinSearch = "1".equals(headers.get("x-builtin-search"));
+        boolean wantsSearch = useBuiltinSearch && hasTool(incomingTools, "deepseek_web_search");
+        boolean wantsReadUrl = useBuiltinSearch && hasTool(incomingTools, "deepseek_read_url");
 
         String sessionKey = headers.getOrDefault("x-session-id", "");
         JSONArray stableMessages = stabilizePrefixMessages(body.optJSONArray("messages"));
@@ -383,6 +384,8 @@ public class LocalCacheServer {
                 } else {
                     officialSearchFallback = true;
                 }
+            } else {
+                officialSearchFallback = true;
             }
         }
 
@@ -393,7 +396,9 @@ public class LocalCacheServer {
         appendGroundingToLastUser(stableMessages, groundingStr);
         body.put("messages", stableMessages);
 
-        JSONArray effectiveTools = officialSearchFallback ? incomingTools : filterTools(incomingTools);
+        JSONArray effectiveTools = (!useBuiltinSearch || officialSearchFallback)
+            ? incomingTools
+            : filterTools(incomingTools);
         if (effectiveTools != null && effectiveTools.length() > 0) {
             body.put("tools", effectiveTools);
         } else {
@@ -1129,6 +1134,48 @@ public class LocalCacheServer {
         }
     }
 
+    private static boolean isPrivateOrLocalHost(String rawHost) {
+        if (rawHost == null || rawHost.trim().isEmpty()) {
+            return true;
+        }
+        String host = rawHost.trim().toLowerCase(Locale.ROOT);
+        if (host.startsWith("[") && host.endsWith("]")) {
+            host = host.substring(1, host.length() - 1);
+        }
+        int zoneIdx = host.indexOf('%');
+        if (zoneIdx >= 0) {
+            host = host.substring(0, zoneIdx);
+        }
+        if ("localhost".equals(host)
+            || host.endsWith(".localhost")
+            || host.endsWith(".local")
+            || "0.0.0.0".equals(host)
+            || "::1".equals(host)
+            || "::".equals(host)
+            || host.startsWith("127.")
+            || host.startsWith("10.")
+            || host.startsWith("192.168.")
+            || host.startsWith("169.254.")
+            || host.startsWith("fc")
+            || host.startsWith("fd")
+            || host.startsWith("fe80:")) {
+            return true;
+        }
+        if (host.startsWith("172.")) {
+            String[] parts = host.split("\\.");
+            if (parts.length == 4) {
+                try {
+                    int second = Integer.parseInt(parts[1]);
+                    if (second >= 16 && second <= 31) {
+                        return true;
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        return false;
+    }
+
     private JSONObject runCachedFetch(String rawUrl) {
         JSONObject res = new JSONObject();
         String cleanUrl = rawUrl == null ? "" : rawUrl.trim();
@@ -1139,7 +1186,7 @@ public class LocalCacheServer {
             if (!"http".equals(proto) && !"https".equals(proto)) {
                 return res.put("ok", false).put("url", cleanUrl).put("error", "unsupported scheme");
             }
-            if ("localhost".equals(host) || host.startsWith("127.") || host.startsWith("192.168.") || host.startsWith("10.")) {
+            if (isPrivateOrLocalHost(host)) {
                 return res.put("ok", false).put("url", cleanUrl).put("error", "private host blocked");
             }
             String cachedStr = dbHelper.get("fetch", cleanUrl);

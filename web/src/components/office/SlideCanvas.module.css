@@ -1,0 +1,401 @@
+.canvas {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  user-select: none;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
+  font-family: 'Microsoft YaHei', 'PingFang SC', 'Segoe UI', sans-serif;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+}
+
+.compact {
+  border-radius: 6px;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.topBar {
+  height: 1.05%;
+  width: 100%;
+  flex-shrink: 0;
+}
+
+.coverWrap {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 8% 8% 8% 10%;
+  gap: 3%;
+}
+
+.coverStripe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2%;
+}
+
+.coverTag {
+  font-size: clamp(8px, 1.45cqw, 13px);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.coverPill {
+  width: 9%;
+  height: 4px;
+  border-radius: 99px;
+}
+
+.coverTitle {
+  font-size: clamp(14px, 4.1cqw, 38px);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.coverSub {
+  font-size: clamp(9px, 1.9cqw, 17px);
+  line-height: 1.4;
+  max-width: 86%;
+}
+
+.coverMeta {
+  margin-top: auto;
+  font-size: clamp(8px, 1.35cqw, 12px);
+}
+
+.closingWrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 8%;
+  gap: 4%;
+}
+
+.closingTitle {
+  font-size: clamp(14px, 4cqw, 36px);
+  font-weight: 700;
+}
+
+.closingSub {
+  font-size: clamp(9px, 1.85cqw, 16px);
+  max-width: 78%;
+}
+
+.closingAccent {
+  width: 13%;
+  height: 4px;
+  border-radius: 99px;
+}
+
+.inner {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 3.4% 5.5% 2.6%;
+  min-height: 0;
+}
+
+.sectionBadge {
+  font-size: clamp(7px, 1.2cqw, 11px);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 0.5%;
+}
+
+.title {
+  font-size: clamp(11px, 2.75cqw, 26px);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.subtitle {
+  margin-top: 0.5%;
+  font-size: clamp(8px, 1.45cqw, 13px);
+  line-height: 1.35;
+}
+
+.headerRule {
+  height: 1px;
+  width: 100%;
+  margin: 1.6% 0 2.1%;
+  flex-shrink: 0;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.footer {
+  margin-top: auto;
+  padding-top: 1.2%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: clamp(7px, 1.15cqw, 10px);
+}
+
+.bulletsCard {
+  flex: 1;
+  border-radius: 8px;
+  border: 1px solid;
+  padding: 2.6% 3.2%;
+  display: flex;
+  flex-direction: column;
+  gap: 2.2%;
+  overflow: hidden;
+}
+
+.bulletRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 1.2%;
+  font-size: clamp(8px, 1.68cqw, 15px);
+  line-height: 1.4;
+}
+
+.bulletDot {
+  flex-shrink: 0;
+  font-weight: 700;
+}
+
+.agendaGrid {
+  flex: 1;
+  display: grid;
+  gap: 2.2%;
+  align-content: stretch;
+}
+
+.agendaCard {
+  border-radius: 8px;
+  border: 1px solid;
+  padding: 2% 2.8%;
+  display: flex;
+  align-items: center;
+  gap: 2.6%;
+}
+
+.agendaNum {
+  width: clamp(18px, 3.8cqw, 36px);
+  height: clamp(16px, 3.2cqw, 30px);
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(8px, 1.55cqw, 14px);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.twoCol {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2.6%;
+  min-height: 0;
+}
+
+.colBox {
+  border-radius: 8px;
+  border: 1px solid;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.colHead {
+  padding: 2.2% 3.5%;
+  font-size: clamp(8px, 1.65cqw, 15px);
+  font-weight: 700;
+}
+
+.colBody {
+  padding: 2.8% 3.5%;
+  display: flex;
+  flex-direction: column;
+  gap: 2.2%;
+  font-size: clamp(7.5px, 1.45cqw, 13.5px);
+  line-height: 1.38;
+}
+
+.cardsGrid {
+  flex: 1;
+  display: grid;
+  gap: 2.4%;
+  min-height: 0;
+}
+
+.cardItem {
+  border-radius: 8px;
+  border: 1px solid;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.cardStrip {
+  height: 4px;
+  flex-shrink: 0;
+}
+
+.cardContent {
+  padding: 3.2% 4%;
+  display: flex;
+  flex-direction: column;
+  gap: 1.6%;
+}
+
+.cardTitle {
+  font-size: clamp(8px, 1.75cqw, 16px);
+  font-weight: 700;
+}
+
+.cardBody {
+  font-size: clamp(7.5px, 1.42cqw, 13px);
+  line-height: 1.4;
+}
+
+.metricsWrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3%;
+  justify-content: center;
+}
+
+.metricsGrid {
+  display: grid;
+  gap: 2.4%;
+}
+
+.metricTile {
+  border-radius: 8px;
+  border: 1px solid;
+  padding: 5% 4%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 1.6%;
+}
+
+.metricValue {
+  font-size: clamp(12px, 3.5cqw, 34px);
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.metricLabel {
+  font-size: clamp(8px, 1.55cqw, 14px);
+  font-weight: 700;
+}
+
+.metricDetail {
+  font-size: clamp(7px, 1.25cqw, 11.5px);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: clamp(7.5px, 1.4cqw, 13px);
+}
+
+.table th,
+.table td {
+  padding: 1.6% 2.2%;
+  border: 1px solid;
+  text-align: left;
+}
+
+.table th {
+  text-align: center;
+  font-weight: 700;
+}
+
+.timelineWrap {
+  position: relative;
+  flex: 1;
+  display: grid;
+  gap: 1.8%;
+  align-items: stretch;
+  padding-top: 2%;
+}
+
+.timelineStep {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3%;
+}
+
+.timelineBadge {
+  padding: 1.2% 3.5%;
+  border-radius: 6px;
+  font-size: clamp(7.5px, 1.35cqw, 12px);
+  font-weight: 700;
+}
+
+.timelineCard {
+  flex: 1;
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid;
+  padding: 3.5% 4%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 2%;
+}
+
+.quoteBox {
+  flex: 1;
+  display: flex;
+  border-radius: 10px;
+  border: 1px solid;
+  overflow: hidden;
+  margin: 2% 3%;
+}
+
+.quoteBar {
+  width: 1.2%;
+  flex-shrink: 0;
+}
+
+.quoteInner {
+  flex: 1;
+  padding: 5% 6%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4%;
+}
+
+.quoteText {
+  font-size: clamp(10px, 2.35cqw, 22px);
+  font-weight: 700;
+  font-style: italic;
+  line-height: 1.45;
+}
+
+.quoteAuthor {
+  text-align: right;
+  font-size: clamp(8px, 1.55cqw, 14px);
+  font-weight: 700;
+}

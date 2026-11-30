@@ -26,52 +26,18 @@ import {
   type MahjongState,
   type MahjongTile,
 } from './types.js'
+import { MahjongTileFace } from './TileFace.js'
 
-const renderTileContent = (code: number) => {
-  if (code >= 0 && code <= 8) {
-    return (
-      <span className={styles.suitWan}>
-        <span className={styles.tileMainChar}>{code + 1}</span>
-        <span className={styles.tileSubChar}>万</span>
-      </span>
-    )
-  }
-  if (code >= 9 && code <= 17) {
-    return (
-      <span className={styles.suitTiao}>
-        <span className={styles.tileMainChar}>{code - 8}</span>
-        <span className={styles.tileSubChar}>条</span>
-      </span>
-    )
-  }
-  if (code >= 18 && code <= 26) {
-    return (
-      <span className={styles.suitTong}>
-        <span className={styles.tileMainChar}>{code - 17}</span>
-        <span className={styles.tileSubChar}>筒</span>
-      </span>
-    )
-  }
-  const honors = ['东', '南', '西', '北', '中', '发', '白']
-  const ch = honors[code - 27] ?? '?'
-  const cls =
-    code === 31
-      ? styles.suitRed
-      : code === 32
-        ? styles.suitGreen
-        : code === 33
-          ? styles.suitBai
-          : styles.suitHonor
-  return (
-    <span className={cls}>
-      <span className={styles.tileMainChar}>{ch}</span>
-    </span>
-  )
-}
-
-const renderMiniTile = (tile: MahjongTile, highlight = false) => (
-  <span key={tile.id} className={clsx(styles.miniTile, highlight && styles.miniTileLatest)}>
-    {renderTileContent(tile.code)}
+const renderMiniTile = (tile: MahjongTile, options?: { latest?: boolean; matched?: boolean }) => (
+  <span
+    key={tile.id}
+    className={clsx(
+      styles.miniTile,
+      options?.latest && styles.miniTileLatest,
+      options?.matched && styles.miniTileMatched
+    )}
+  >
+    <MahjongTileFace code={tile.code} size="mini" />
   </span>
 )
 
@@ -126,6 +92,30 @@ export const MahjongBoard = ({
 
   const selectedTile = playerHand.find((x) => x.id === selectedTileId) ?? null
   const selectedTileWaits = selectedTile ? (discardTingMap.get(selectedTile.code) ?? []) : []
+
+  // 根据全部明牌（自己手牌 + 四家牌河 + 四家副露）计算各牌面可见张数，辅助牌桌记牌
+  const visibleCountByCode = useMemo(() => {
+    const counts = new Map<number, number>()
+    const bump = (code: number) => counts.set(code, (counts.get(code) ?? 0) + 1)
+    for (const tile of playerHand) {
+      bump(tile.code)
+    }
+    for (const seat of MAHJONG_SEAT_ORDER) {
+      for (const tile of state.discards[seat]) {
+        bump(tile.code)
+      }
+      for (const meld of state.melds[seat]) {
+        for (const tile of meld.tiles) {
+          bump(tile.code)
+        }
+      }
+    }
+    return counts
+  }, [playerHand, state.discards, state.melds])
+
+  const selectedRemainCount = selectedTile
+    ? Math.max(0, 4 - (visibleCountByCode.get(selectedTile.code) ?? 0))
+    : null
 
   const handleTileTap = (tile: MahjongTile) => {
     if (!isPlayerDiscardTurn) {
@@ -227,7 +217,9 @@ export const MahjongBoard = ({
                   meld.kind === 'angang' && (tIdx === 0 || tIdx === 3) ? (
                     <span key={tile.id} className={styles.tileHiddenBack} />
                   ) : (
-                    renderMiniTile(tile)
+                    renderMiniTile(tile, {
+                      matched: selectedTile ? tile.code === selectedTile.code : false,
+                    })
                   )
                 )}
               </div>
@@ -268,11 +260,20 @@ export const MahjongBoard = ({
             const river = state.discards[seat]
             const latestDiscardId =
               state.lastDiscard?.seat === seat ? state.lastDiscard.tile.id : null
+            const isSeatTurn = state.phase !== 'finished' && state.currentTurn === seat
             return (
-              <div key={seat} className={styles.riverSeat}>
+              <div
+                key={seat}
+                className={clsx(styles.riverSeat, isSeatTurn && styles.riverSeatTurn)}
+              >
                 <span className={styles.riverSeatLabel}>{getMahjongSeatLabel(seat, locale)}</span>
                 <div className={styles.riverTiles}>
-                  {river.map((tile) => renderMiniTile(tile, tile.id === latestDiscardId))}
+                  {river.map((tile) =>
+                    renderMiniTile(tile, {
+                      latest: tile.id === latestDiscardId,
+                      matched: selectedTile ? tile.code === selectedTile.code : false,
+                    })
+                  )}
                 </div>
               </div>
             )
@@ -302,7 +303,7 @@ export const MahjongBoard = ({
                 <div className={styles.riverTiles}>
                   {state.hands[state.winResult.winnerSeat].map((tile) => renderMiniTile(tile))}
                   {state.winResult.winType === 'dianpao'
-                    ? renderMiniTile(state.winResult.winTile, true)
+                    ? renderMiniTile(state.winResult.winTile, { latest: true })
                     : null}
                 </div>
               </>
@@ -317,13 +318,23 @@ export const MahjongBoard = ({
               {getMahjongSeatLabel('player', locale)} ({playerHand.length}
               {locale === 'zh-CN' ? '张' : ''})
             </span>
-            {selectedTileWaits.length > 0 ? (
+            {selectedTile && selectedTileWaits.length > 0 ? (
               <span className={styles.tingPreview}>
                 {locale === 'zh-CN' ? '打此牌听：' : 'Waits: '}
                 {selectedTileWaits
                   .slice(0, 6)
-                  .map((c) => tileCodeToLabel(c, locale))
+                  .map(
+                    (c) =>
+                      `${tileCodeToLabel(c, locale)}(${Math.max(0, 4 - (visibleCountByCode.get(c) ?? 0))})`
+                  )
                   .join('、')}
+              </span>
+            ) : selectedTile && selectedRemainCount !== null ? (
+              <span className={styles.remainPreview}>
+                {tileCodeToLabel(selectedTile.code, locale)} ·{' '}
+                {locale === 'zh-CN'
+                  ? `牌桌外剩 ${selectedRemainCount} 张`
+                  : `${selectedRemainCount} unseen`}
               </span>
             ) : null}
             {isPlayerDiscardTurn && typeof turnSecondsLeft === 'number' ? (
@@ -337,7 +348,11 @@ export const MahjongBoard = ({
             <div className={styles.meldsRow}>
               {playerMelds.map((meld, idx) => (
                 <div key={idx} className={styles.meldGroup}>
-                  {meld.tiles.map((tile) => renderMiniTile(tile))}
+                  {meld.tiles.map((tile) =>
+                    renderMiniTile(tile, {
+                      matched: selectedTile ? tile.code === selectedTile.code : false,
+                    })
+                  )}
                 </div>
               ))}
             </div>
@@ -450,6 +465,8 @@ export const MahjongBoard = ({
             {playerHand.map((tile) => {
               const selected = tile.id === selectedTileId
               const isJustDrawn = tile.id === state.lastDrawnId && isPlayerDiscardTurn
+              const canReachTing =
+                isPlayerDiscardTurn && (discardTingMap.get(tile.code)?.length ?? 0) > 0
               return (
                 <button
                   key={tile.id}
@@ -463,7 +480,13 @@ export const MahjongBoard = ({
                   )}
                   onClick={() => handleTileTap(tile)}
                 >
-                  {renderTileContent(tile.code)}
+                  {canReachTing ? (
+                    <span className={styles.tileTingTag}>{locale === 'zh-CN' ? '听' : 'T'}</span>
+                  ) : null}
+                  {isJustDrawn ? (
+                    <span className={styles.tileDrawnTag}>{locale === 'zh-CN' ? '摸' : '+'}</span>
+                  ) : null}
+                  <MahjongTileFace code={tile.code} size="hand" />
                 </button>
               )
             })}

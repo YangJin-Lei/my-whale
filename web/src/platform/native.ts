@@ -112,23 +112,30 @@ export const setupNative = () => {
         }
         const target = await invoke<string>('get_desktop_target').catch(() => 'windows')
         const urls = target === 'macos' ? assets.macosUrls : assets.windowsUrls
+        const expectedSha256 = target === 'macos' ? assets.macosSha256 : assets.windowsSha256
         const ver = tag.replace(/^v/i, '')
         const fileName =
           target === 'macos' ? `my-whale_${ver}_aarch64.dmg` : `my-whale_${ver}_x64-setup.exe`
+        let finished = false
         const pollTimer = window.setInterval(() => {
+          if (finished) {
+            return
+          }
           void invoke<{ active: boolean; progress: number }>('get_update_progress')
             .then((info) => {
-              if (info.active) {
+              if (!finished && info.active) {
                 onProgress(info.progress >= 0 ? info.progress : null)
               }
             })
             .catch(() => {})
         }, 250)
         try {
-          await invoke('download_and_install_update', { urls, fileName })
+          await invoke('download_and_install_update', { urls, fileName, expectedSha256 })
+          finished = true
           onProgress(100)
           return 'installer_opened'
         } finally {
+          finished = true
           window.clearInterval(pollTimer)
         }
       },

@@ -13,6 +13,7 @@ export const werewolfGame: GamePlugin<WerewolfState, WerewolfState> = {
   badge: { 'zh-CN': '6/9/12 人局', 'en-US': '6/9/12P' },
   firstTurn: 'player',
   hideGenericOpponentHeader: true,
+  hideThinkingTrace: true,
 
   createInitialState: () => createInitialWerewolfState(6),
 

@@ -19,10 +19,10 @@ export const tankGame: GamePlugin<TankMatchState, TankMatchState> = {
   id: 'tank_battle',
   name: { 'zh-CN': '坦克动荡', 'en-US': 'Tank Trouble' },
   subtitle: {
-    'zh-CN': '随机迷宫跳弹对决，AI 实时 A* 寻路 + 躲避子弹 + 反弹预判（不耗 API）',
-    'en-US': 'Random maze ricochet duel with real-time A* AI & bullet evasion (no API cost)',
+    'zh-CN': '随机迷宫跳弹对决，LLM 实时下达战术指令 + A* 寻路与跳弹躲避',
+    'en-US': 'Random maze ricochet duel with LLM tactical commander + real-time A* evasion',
   },
-  badge: { 'zh-CN': '本地高速 AI', 'en-US': '60fps Local AI' },
+  badge: { 'zh-CN': 'LLM 战术指挥', 'en-US': 'LLM Tactics' },
   firstTurn: 'player',
   realtimeLocalAi: true,
 

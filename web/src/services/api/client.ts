@@ -496,10 +496,11 @@ const runCustomBuiltinSearch = async (
     }
 
     const toolId = `srvtoolu_custom_${Date.now().toString(36)}`
+    const baseIdx = 1_000_000
     const syntheticEvents: MessageStreamEvent[] = [
       {
         type: 'content_block_start',
-        index: 900,
+        index: baseIdx,
         content_block: {
           type: 'server_tool_use',
           id: toolId,
@@ -509,10 +510,10 @@ const runCustomBuiltinSearch = async (
           kind: 'search',
         },
       },
-      { type: 'content_block_stop', index: 900 },
+      { type: 'content_block_stop', index: baseIdx },
       {
         type: 'content_block_start',
-        index: 901,
+        index: baseIdx + 1,
         content_block: {
           type: 'web_search_tool_result',
           tool_use_id: toolId,
@@ -537,7 +538,7 @@ const runCustomBuiltinSearch = async (
           }),
         },
       },
-      { type: 'content_block_stop', index: 901 },
+      { type: 'content_block_stop', index: baseIdx + 1 },
     ]
 
     const lines = items.map((item, idx) => {

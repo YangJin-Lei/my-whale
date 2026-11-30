@@ -15,6 +15,7 @@ import { GameDrawer } from '../game/GameDrawer.js'
 import { useGameStore } from '../game/store.js'
 import { PetOverlay } from '../pet/PetOverlay.js'
 import { PetChatroomDrawer } from '../pet/PetChatroomDrawer.js'
+import { OfficeStudioModal } from '../components/office/OfficeStudioModal.js'
 import { SessionView } from '../components/session/SessionView.js'
 import { MobileHeader } from '../components/session/MobileHeader.js'
 import { Welcome } from '../components/session/Welcome.js'
@@ -205,6 +206,7 @@ export const App = () => {
       <SettingsDialog />
       <PetOverlay />
       <PetChatroomDrawer />
+      <OfficeStudioModal />
       <Toast />
     </>
   )

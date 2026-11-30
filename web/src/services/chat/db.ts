@@ -231,6 +231,10 @@ export const addStagingSession = async (session: Session): Promise<void> => {
   await (await getDB()).add('sessionsStaging', session)
 }
 
+export const putStagingSession = async (session: Session): Promise<void> => {
+  await (await getDB()).put('sessionsStaging', session)
+}
+
 export const saveStagingFiles = (files: StoredFile[]): Promise<void> =>
   putFiles('filesStaging', files)
 

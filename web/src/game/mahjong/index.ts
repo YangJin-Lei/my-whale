@@ -52,6 +52,7 @@ export const mahjongGame: GamePlugin<MahjongState, MahjongMove> = {
   badge: { 'zh-CN': '四人搓麻', 'en-US': '4-Player' },
   firstTurn: 'player',
   hideGenericOpponentHeader: true,
+  hideThinkingTrace: true,
   turnTimeoutSec: 60,
 
   createInitialState: createInitialMahjongState,

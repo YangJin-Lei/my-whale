@@ -119,4 +119,46 @@ describe('tank engine & AI', () => {
     expect(res.debug.threats.length).toBeGreaterThanOrEqual(1)
     expect(Math.hypot(res.input.moveX, res.input.moveY)).toBeGreaterThan(0.5)
   })
+
+  it('follows LLM tactical orders such as pickup and ambush targetCell', () => {
+    const world = createInitialTankWorld()
+    world.bullets = []
+    world.powerUps = [
+      {
+        id: 77,
+        kind: 'shield',
+        ...cellCenter(1, 1),
+        col: 1,
+        row: 1,
+      },
+    ]
+    const aiPos = cellCenter(6, 5)
+    const plPos = cellCenter(10, 7)
+    world.ai.x = aiPos.x
+    world.ai.y = aiPos.y
+    world.player.x = plPos.x
+    world.player.y = plPos.y
+
+    const ctrl = new TankAiController()
+    const pickupRes = ctrl.decide(world, 'hard', {
+      tactic: 'pickup',
+      aggression: 0.5,
+      targetCell: null,
+      speech: '拿护盾',
+      thoughtSummary: 'grab shield',
+      issuedAt: Date.now(),
+    })
+    expect(pickupRes.debug.mode).toBe('pickup')
+
+    ctrl.reset()
+    const ambushRes = ctrl.decide(world, 'hard', {
+      tactic: 'ambush',
+      aggression: 0.7,
+      targetCell: { col: 3, row: 2 },
+      speech: '路口埋伏',
+      thoughtSummary: 'hold junction',
+      issuedAt: Date.now(),
+    })
+    expect(ambushRes.debug.path.length).toBeGreaterThanOrEqual(1)
+  })
 })

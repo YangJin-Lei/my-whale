@@ -187,16 +187,14 @@ export const GameDrawer = () => {
       {plugin && gameState ? (
         <>
           <div className={styles.toolbar}>
-            {!plugin.realtimeLocalAi ? (
-              <button
-                type="button"
-                className={clsx(styles.pillBtn, thinkingMode && styles.pillBtnActive)}
-                onClick={toggleGameThinkingMode}
-              >
-                <IconThinkOutline14 />
-                <span>{t('thinkingSwitch')}</span>
-              </button>
-            ) : null}
+            <button
+              type="button"
+              className={clsx(styles.pillBtn, thinkingMode && styles.pillBtnActive)}
+              onClick={toggleGameThinkingMode}
+            >
+              <IconThinkOutline14 />
+              <span>{t('thinkingSwitch')}</span>
+            </button>
             <button
               type="button"
               className={clsx(styles.pillBtn, gameVoiceOn && styles.pillBtnActive)}
@@ -219,33 +217,33 @@ export const GameDrawer = () => {
               {t('gameRestart')}
             </button>
             {!plugin.realtimeLocalAi ? (
-              <>
-                <button
-                  type="button"
-                  className={clsx(styles.pillBtn, gameCacheEnabled && styles.pillBtnActive)}
-                  onClick={() => setGameCacheEnabled(!gameCacheEnabled)}
-                >
-                  {t('gameCachePill')}
-                </button>
-                <button
-                  type="button"
-                  className={clsx(
-                    styles.pillBtn,
-                    thoughtExpanded && thoughtText && styles.pillBtnActive
-                  )}
-                  disabled={!thoughtText}
-                  onClick={() => setThoughtExpanded((prev) => !prev)}
-                >
-                  <span>
-                    {thoughtExpanded && thoughtText ? t('gameHideThought') : t('gameViewThought')}
-                  </span>
-                </button>
-              </>
+              <button
+                type="button"
+                className={clsx(styles.pillBtn, gameCacheEnabled && styles.pillBtnActive)}
+                onClick={() => setGameCacheEnabled(!gameCacheEnabled)}
+              >
+                {t('gameCachePill')}
+              </button>
+            ) : null}
+            {!plugin.realtimeLocalAi && !plugin.hideThinkingTrace ? (
+              <button
+                type="button"
+                className={clsx(
+                  styles.pillBtn,
+                  thoughtExpanded && thoughtText && styles.pillBtnActive
+                )}
+                disabled={!thoughtText}
+                onClick={() => setThoughtExpanded((prev) => !prev)}
+              >
+                <span>
+                  {thoughtExpanded && thoughtText ? t('gameHideThought') : t('gameViewThought')}
+                </span>
+              </button>
             ) : null}
           </div>
 
           <div className={styles.bodyWrap}>
-            {thoughtExpanded && thoughtText ? (
+            {!plugin.hideThinkingTrace && thoughtExpanded && thoughtText ? (
               <div
                 className={styles.thoughtPopover}
                 role="region"

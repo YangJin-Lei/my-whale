@@ -75,6 +75,25 @@
   color: var(--accent);
 }
 
+.tacticPill {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  color: #059669;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.tacticPillBusy {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #d97706;
+}
+
 .arenaWrap {
   position: relative;
   width: 100%;

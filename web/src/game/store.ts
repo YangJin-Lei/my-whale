@@ -282,6 +282,9 @@ const triggerAiTurn = async (plugin: RegisteredGame, expectedEpoch: number) => {
       signal: controller.signal,
       requestTimeoutMs,
       onThinkingUpdate: (snippet) => {
+        if (plugin.hideThinkingTrace) {
+          return
+        }
         const current = useGameStore.getState()
         if (current.moveEpoch === expectedEpoch && current.aiThinking) {
           useGameStore.setState({ thoughtText: snippet })
@@ -304,9 +307,11 @@ const triggerAiTurn = async (plugin: RegisteredGame, expectedEpoch: number) => {
     const applied = plugin.applyAiMove(latest.gameState, decision.move, decision.speech, locale)
     const resultBubble = getResultBubble(plugin, applied.nextState, locale)
     const spokenLine = resultBubble || decision.speech
-    const combinedThought = decision.thinkingTrace
-      ? `${decision.thoughtSummary}\n\n${decision.thinkingTrace}`
-      : decision.thoughtSummary
+    const combinedThought = plugin.hideThinkingTrace
+      ? ''
+      : decision.thinkingTrace
+        ? `${decision.thoughtSummary}\n\n${decision.thinkingTrace}`
+        : decision.thoughtSummary
 
     const nextEpoch = expectedEpoch + 1
     useGameStore.setState({

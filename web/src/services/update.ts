@@ -67,7 +67,9 @@ export type ReleaseAssets = {
   androidUrls: string[]
   androidSha256?: string
   windowsUrls: string[]
+  windowsSha256?: string
   macosUrls: string[]
+  macosSha256?: string
 }
 
 export type NativeAppInfo = {
@@ -156,7 +158,6 @@ const extractReleaseAssets = (tag: string, rawAssets: unknown): ReleaseAssets =>
         `${RELEASES_PAGE_URL}/`
       )
   )
-  const urls = entries.map((e) => e.browser_download_url)
 
   const releaseApkEntry = entries.find(
     (e) => e.browser_download_url.endsWith('.apk') && !e.browser_download_url.endsWith('-debug.apk')
@@ -167,16 +168,27 @@ const extractReleaseAssets = (tag: string, rawAssets: unknown): ReleaseAssets =>
       ? releaseApkEntry.digest.slice('sha256:'.length).trim()
       : undefined
 
-  const winExes = urls.filter((u) => u.endsWith('-setup.exe'))
-  const winMsis = urls.filter((u) => u.endsWith('.msi'))
-  const dmgs = urls.filter((u) => u.endsWith('.dmg'))
+  const winExes = entries.filter((e) => e.browser_download_url.endsWith('-setup.exe'))
+  const winMsis = entries.filter((e) => e.browser_download_url.endsWith('.msi'))
+  const winEntries = [...winExes, ...winMsis]
+  const dmgs = entries.filter((e) => e.browser_download_url.endsWith('.dmg'))
+
+  const extractSha256 = (entry?: { digest?: unknown }): string | undefined =>
+    typeof entry?.digest === 'string' && entry.digest.startsWith('sha256:')
+      ? entry.digest.slice('sha256:'.length).trim()
+      : undefined
+
+  const windowsSha256 = extractSha256(winEntries[0])
+  const macosSha256 = extractSha256(dmgs[0])
 
   return {
     androidUrls: apks.length > 0 ? apks : defaults.androidUrls,
     ...(digest ? { androidSha256: digest } : {}),
     windowsUrls:
-      [...winExes, ...winMsis].length > 0 ? [...winExes, ...winMsis] : defaults.windowsUrls,
-    macosUrls: dmgs.length > 0 ? dmgs : defaults.macosUrls,
+      winEntries.length > 0 ? winEntries.map((e) => e.browser_download_url) : defaults.windowsUrls,
+    ...(windowsSha256 ? { windowsSha256 } : {}),
+    macosUrls: dmgs.length > 0 ? dmgs.map((e) => e.browser_download_url) : defaults.macosUrls,
+    ...(macosSha256 ? { macosSha256 } : {}),
   }
 }
 
@@ -338,14 +350,9 @@ const fetchLatestReleaseMeta = async (): Promise<LatestReleaseMeta | null> => {
     }
   }
   if (best && !best.verifiedRelease) {
-    // 防止 GitHub Pages / main package.json 比 Android CI Release 早产出导致 404
+    // 防止 GitHub Pages / main package.json 比 Android CI Release 早产出导致 404；未核实通过绝不暴露为可用更新
     const confirmed = await verifyReleaseTagPublished(best.tag)
-    if (confirmed) {
-      return confirmed
-    }
-    if (verifiedApi) {
-      return verifiedApi
-    }
+    return confirmed ?? verifiedApi
   }
   if (best) {
     return best
@@ -354,13 +361,7 @@ const fetchLatestReleaseMeta = async (): Promise<LatestReleaseMeta | null> => {
   const rawPkg = await fetchJsonWithTimeout(`${RAW_PACKAGE_URL}?t=${Date.now()}`)
   if (rawPkg && typeof rawPkg.version === 'string' && rawPkg.version.trim()) {
     const tag = `v${rawPkg.version.trim().replace(/^v/i, '')}`
-    return (
-      (await verifyReleaseTagPublished(tag)) ?? {
-        tag,
-        url: `${RELEASES_PAGE_URL}/latest`,
-        assets: buildDefaultAssets(tag),
-      }
-    )
+    return await verifyReleaseTagPublished(tag)
   }
 
   return null
@@ -497,4 +498,9 @@ export const dismissUpdateBanner = () => {
     // 忽略存储限制
   }
   useUpdateStore.setState({ dismissedVersion: latest })
+}
+
+export const __testOnly = {
+  extractReleaseAssets,
+  fetchLatestReleaseMeta,
 }

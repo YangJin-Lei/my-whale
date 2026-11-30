@@ -280,7 +280,7 @@ export const DrawGuessBoard = ({
     systemPrompt: string,
     messages: MessageParam[],
     signal: AbortSignal
-  ): Promise<{ text: string; thought: string }> => {
+  ): Promise<{ text: string }> => {
     const localController = new AbortController()
     let timedOut = false
     const onParentAbort = () => localController.abort()
@@ -296,8 +296,6 @@ export const DrawGuessBoard = ({
     armIdleTimer()
 
     let text = ''
-    let thought = ''
-    let lastThoughtEmit = 0
     try {
       const events = streamMessage(
         apiKey,
@@ -317,16 +315,9 @@ export const DrawGuessBoard = ({
         }
         if (ev.delta.type === 'text_delta') {
           text += ev.delta.text
-        } else if (ev.delta.type === 'thinking_delta') {
-          thought += ev.delta.thinking
-          const now = Date.now()
-          if (now - lastThoughtEmit >= 400) {
-            lastThoughtEmit = now
-            updateGameFeedback({ thoughtText: thought.trim() })
-          }
         }
       }
-      return { text, thought }
+      return { text }
     } catch (error) {
       if (timedOut) {
         throw new Error(locale === 'zh-CN' ? 'AI 出题超时，请点击重试' : 'Request timed out')
@@ -402,7 +393,7 @@ export const DrawGuessBoard = ({
         : `You are ${opponent.name} playing Draw & Guess. Invent an authentic 4-character Chinese idiom (成语, NOT slang or modern phrases), then draw it using simple static HTML+SVG (no complex animation, no text/letter hints, no comments, no <script>). Output ONLY JSON: {"answer":"四字成语","hint":"...","html":"...","speech":"..."}`
 
     try {
-      const { text, thought } = await streamSingleJsonCall(
+      const { text } = await streamSingleJsonCall(
         apiKey,
         sys,
         [
@@ -451,7 +442,7 @@ export const DrawGuessBoard = ({
       if (gameCacheEnabled && html !== DEFAULT_HTML_TEMPLATE) {
         saveCachedDrawGuessPuzzle({ answer, hint, html })
       }
-      applyPuzzleResult(answer, hint, html, speech, thought.trim())
+      applyPuzzleResult(answer, hint, html, speech, '')
     } catch (error) {
       if (signal.aborted) {
         if (abortRef.current === controller) {
@@ -554,7 +545,7 @@ export const DrawGuessBoard = ({
           ? `你是「${opponent.name}」（${opponent.systemPrompt}），正在和人类玩家玩你画我猜。严格只返回 JSON：{"guess":"...", "thoughtSummary":"...", "speech":"..."}。`
           : `You are ${opponent.name} playing Draw & Guess. Return ONLY JSON: {"guess":"...","thoughtSummary":"...","speech":"..."}.`
 
-      const { text, thought } = await streamSingleJsonCall(
+      const { text } = await streamSingleJsonCall(
         apiKey,
         sys,
         [{ role: 'user', content: contentBlocks }],
@@ -567,7 +558,6 @@ export const DrawGuessBoard = ({
         speech?: string
       }>(text)
       const guess = typeof parsed.guess === 'string' ? parsed.guess.trim() : ''
-      const thoughtSummary = typeof parsed.thoughtSummary === 'string' ? parsed.thoughtSummary : ''
       const speechText = typeof parsed.speech === 'string' ? parsed.speech : ''
       const correct = isGuessMatch(guess, answer)
 
@@ -582,7 +572,7 @@ export const DrawGuessBoard = ({
       updateGameFeedback({
         aiThinking: false,
         bubbleText: speechText || resultLine,
-        thoughtText: [thoughtSummary, thought].filter(Boolean).join('\n\n'),
+        thoughtText: '',
         speechToSpeak: speechText || resultLine,
       })
 

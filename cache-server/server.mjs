@@ -34,9 +34,22 @@ function writeSse(res, event, data) {
   res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
 }
 
-async function readRequestBuffer(req) {
+const MAX_REQUEST_BODY_BYTES = 25 * 1024 * 1024
+
+class PayloadTooLargeError extends Error {
+  constructor() {
+    super('Request body exceeds 25MB limit')
+  }
+}
+
+async function readRequestBuffer(req, maxBytes = MAX_REQUEST_BODY_BYTES) {
   const chunks = []
+  let total = 0
   for await (const chunk of req) {
+    total += chunk.length
+    if (total > maxBytes) {
+      throw new PayloadTooLargeError()
+    }
     chunks.push(chunk)
   }
   return Buffer.concat(chunks)
@@ -278,6 +291,8 @@ async function handleMessagesProxy(req, res) {
       } else {
         officialSearchFallback = true
       }
+    } else {
+      officialSearchFallback = true
     }
   }
 
@@ -523,72 +538,86 @@ async function handlePassthrough(req, res, targetPath) {
 }
 
 const server = http.createServer(async (req, res) => {
-  if (req.method === 'OPTIONS') {
-    const requested = req.headers['access-control-request-headers']
-    res.writeHead(204, {
-      ...CORS_HEADERS,
-      'Access-Control-Allow-Headers': requested
-        ? `${requested}, authorization, x-target-url, x-builtin-search, x-session-id`
-        : 'authorization, content-type, accept, x-api-key, anthropic-version, anthropic-beta, x-target-url, x-builtin-search, x-session-id',
-      'Access-Control-Allow-Private-Network': 'true',
-      'Access-Control-Max-Age': '600',
+  try {
+    if (req.method === 'OPTIONS') {
+      const requested = req.headers['access-control-request-headers']
+      res.writeHead(204, {
+        ...CORS_HEADERS,
+        'Access-Control-Allow-Headers': requested
+          ? `${requested}, authorization, x-target-url, x-builtin-search, x-session-id`
+          : 'authorization, content-type, accept, x-api-key, anthropic-version, anthropic-beta, x-target-url, x-builtin-search, x-session-id',
+        'Access-Control-Allow-Private-Network': 'true',
+        'Access-Control-Max-Age': '600',
+      })
+      res.end()
+      return
+    }
+
+    const reqUrl = new URL(req.url || '/', `http://${HOST}:${PORT}`)
+    const pathname = reqUrl.pathname
+
+    if (req.method === 'GET' && (pathname === '/health' || pathname === '/api/cache/stats')) {
+      const stats = await cacheStore.getStats()
+      sendJson(res, 200, { ok: true, mode: 'node-cache-backend', ...stats })
+      return
+    }
+
+    if (req.method === 'POST' && pathname === '/api/cache/clear') {
+      await cacheStore.clear()
+      sendJson(res, 200, { ok: true })
+      return
+    }
+
+    if (req.method === 'POST' && pathname === '/api/search') {
+      const body = JSON.parse((await readRequestBuffer(req)).toString('utf8') || '{}')
+      const result = await runCachedSearch(cacheStore, body.query, body.limit, {
+        deepRead: Boolean(body.deepRead),
+      })
+      sendJson(res, 200, result)
+      return
+    }
+
+    if (req.method === 'POST' && pathname === '/api/fetch') {
+      const body = JSON.parse((await readRequestBuffer(req)).toString('utf8') || '{}')
+      const result = await runCachedFetch(cacheStore, body.url)
+      sendJson(res, 200, result)
+      return
+    }
+
+    if (pathname === '/api/proxy') {
+      await handleGenericProxy(req, res)
+      return
+    }
+
+    if (req.method === 'POST' && pathname === '/anthropic/v1/messages') {
+      await handleMessagesProxy(req, res)
+      return
+    }
+
+    if (
+      pathname === '/models' ||
+      pathname === '/user/balance' ||
+      pathname === '/anthropic/v1/files' ||
+      pathname.startsWith('/anthropic/v1/files/')
+    ) {
+      await handlePassthrough(req, res, `${pathname}${reqUrl.search}`)
+      return
+    }
+
+    sendJson(res, 404, { error: { message: 'Not Found' } })
+  } catch (error) {
+    if (res.headersSent) {
+      res.end()
+      return
+    }
+    if (error instanceof PayloadTooLargeError) {
+      sendJson(res, 413, { error: { message: error.message } })
+      return
+    }
+    sendJson(res, 400, {
+      error: { message: error instanceof Error ? error.message : 'Bad Request' },
     })
-    res.end()
-    return
   }
-
-  const reqUrl = new URL(req.url || '/', `http://${HOST}:${PORT}`)
-  const pathname = reqUrl.pathname
-
-  if (req.method === 'GET' && (pathname === '/health' || pathname === '/api/cache/stats')) {
-    const stats = await cacheStore.getStats()
-    sendJson(res, 200, { ok: true, mode: 'node-cache-backend', ...stats })
-    return
-  }
-
-  if (req.method === 'POST' && pathname === '/api/cache/clear') {
-    await cacheStore.clear()
-    sendJson(res, 200, { ok: true })
-    return
-  }
-
-  if (req.method === 'POST' && pathname === '/api/search') {
-    const body = JSON.parse((await readRequestBuffer(req)).toString('utf8') || '{}')
-    const result = await runCachedSearch(cacheStore, body.query, body.limit, {
-      deepRead: Boolean(body.deepRead),
-    })
-    sendJson(res, 200, result)
-    return
-  }
-
-  if (req.method === 'POST' && pathname === '/api/fetch') {
-    const body = JSON.parse((await readRequestBuffer(req)).toString('utf8') || '{}')
-    const result = await runCachedFetch(cacheStore, body.url)
-    sendJson(res, 200, result)
-    return
-  }
-
-  if (pathname === '/api/proxy') {
-    await handleGenericProxy(req, res)
-    return
-  }
-
-  if (req.method === 'POST' && pathname === '/anthropic/v1/messages') {
-    await handleMessagesProxy(req, res)
-    return
-  }
-
-  if (
-    pathname === '/models' ||
-    pathname === '/user/balance' ||
-    pathname === '/anthropic/v1/files' ||
-    pathname.startsWith('/anthropic/v1/files/')
-  ) {
-    await handlePassthrough(req, res, `${pathname}${reqUrl.search}`)
-    return
-  }
-
-  sendJson(res, 404, { error: { message: 'Not Found' } })
 })
 
 server.listen(PORT, HOST, () => {

@@ -104,6 +104,17 @@ export type AiDebugInfo = {
   aimRay: Array<{ x: number; y: number }> | null
 }
 
+export type TankLlmTactic = 'rush' | 'flank' | 'ricochet' | 'pickup' | 'ambush' | 'kite'
+
+export type TankLlmOrder = {
+  tactic: TankLlmTactic
+  aggression: number
+  targetCell: { col: number; row: number } | null
+  speech: string
+  thoughtSummary: string
+  issuedAt: number
+}
+
 export type TankMatchState = {
   sessionToken: string
   round: number

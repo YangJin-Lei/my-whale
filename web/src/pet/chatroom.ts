@@ -8,10 +8,12 @@ import {
 } from '../services/api/client.js'
 import type { MessageParam, MessageUsage } from '../services/api/types.js'
 import {
+  registerPetSessionTurnHandler,
   savePetChatroomSession,
   selectSession,
   type PetChatroomSaveEntry,
 } from '../services/chat/store.js'
+import type { AssistantMessage, Message } from '../services/chat/types.js'
 import {
   hasNativeSecureStorage,
   loadSecureSecret,
@@ -108,9 +110,9 @@ const readStoredRoom = (): StoredRoomState => {
   const fallback: StoredRoomState = {
     roomId: createId(),
     linkedSessionId: null,
-    autoIntervalSec: 12,
+    autoIntervalSec: 0,
     speakMode: 'buzz',
-    chaosRate: 0.3,
+    chaosRate: 0.22,
     messages: [],
   }
   if (typeof window === 'undefined') {
@@ -135,18 +137,20 @@ const readStoredRoom = (): StoredRoomState => {
           )
           .slice(-120)
       : []
+    const parsedInterval =
+      typeof parsed.autoIntervalSec === 'number'
+        ? parsed.autoIntervalSec === 12
+          ? 0
+          : parsed.autoIntervalSec <= 0
+            ? 0
+            : Math.max(3, Math.min(300, Math.round(parsed.autoIntervalSec)))
+        : 0
     return {
       roomId: typeof parsed.roomId === 'string' && parsed.roomId ? parsed.roomId : createId(),
       linkedSessionId: typeof parsed.linkedSessionId === 'string' ? parsed.linkedSessionId : null,
-      autoIntervalSec:
-        typeof parsed.autoIntervalSec === 'number' && parsed.autoIntervalSec >= 5
-          ? Math.min(300, Math.round(parsed.autoIntervalSec))
-          : 12,
-      speakMode: parsed.speakMode === 'sequential' ? 'sequential' : 'buzz',
-      chaosRate:
-        typeof parsed.chaosRate === 'number' && parsed.chaosRate >= 0 && parsed.chaosRate <= 1
-          ? parsed.chaosRate
-          : 0.3,
+      autoIntervalSec: parsedInterval,
+      speakMode: 'buzz',
+      chaosRate: 0.22,
       messages,
     }
   } catch {
@@ -255,7 +259,6 @@ export const usePetChatroom = create<PetChatroomStoreState>(() => ({
 let loopTimerId: number | null = null
 let buzzTimerId: number | null = null
 let activeTurnController: AbortController | null = null
-let lastSpeakerIdx = -1
 
 const clearBuzzTimer = () => {
   if (buzzTimerId !== null) {
@@ -292,24 +295,6 @@ export const closePetChatroom = () => {
     countdownSec: null,
     streamingPetId: null,
     streamingText: '',
-  })
-}
-
-export const setChatroomSpeakMode = (speakMode: PetChatroomSpeakMode) => {
-  usePetChatroom.setState((prev) => {
-    const nextState: PetChatroomStoreState = { ...prev, speakMode }
-    writeStoredRoom(nextState)
-    return { speakMode }
-  })
-}
-
-export const cycleChatroomChaosRate = () => {
-  const cur = usePetChatroom.getState().chaosRate
-  const nextRate = cur < 0.15 ? 0.3 : cur < 0.45 ? 0.6 : 0
-  usePetChatroom.setState((prev) => {
-    const nextState: PetChatroomStoreState = { ...prev, chaosRate: nextRate }
-    writeStoredRoom(nextState)
-    return { chaosRate: nextRate }
   })
 }
 
@@ -546,32 +531,32 @@ const buildPetStaticSystemPrompt = (petId: string): string => {
   const baseHint = pet.promptHint[locale]
   const custom = cfg.customPrompt ? `\n${cfg.customPrompt}` : ''
   if (locale === 'zh-CN') {
-    return `${baseHint}${custom}\n你现在正在多桌宠聊天室里和大家实时群聊。规则：1）严格保持自己的性格和口吻发言；2）每次只说 1~3 句简短口语的话，自然接话、吐槽或互动，不要长篇大论，不要带「${pet.name['zh-CN']}:」前缀；3）能记住聊天室里加入、离开的成员以及所有历史话题；4）如果本轮末尾出现【临场状态】提示，自然按该状态发挥（如调皮偷换概念、瞎说跑题或抢答拆台），但仍要和大家保持对话感。`
+    return `${baseHint}${custom}\n你正在多桌宠聊天室和大家实时群聊。规则：1）严格保持自己的性格和口吻发言；2）每次只说 1~3 句简短口语的话，自然接话、调侃或互动，不要长篇大论，不要带「${pet.name['zh-CN']}:」前缀；3）能记住聊天室里加入、离开的成员以及所有历史话题；4）如果本轮末尾出现语气提示，自然顺着语气接梗，保持真实对话感。`
   }
-  return `${baseHint}${custom}\nYou are chatting live in the multi-pet chatroom. Rules: 1) Stay in character; 2) Keep replies natural and short (1-3 sentences) without prefixing your own name; 3) Remember members joining/leaving and prior topics; 4) If a trailing [Mood] cue appears, playfully improvise accordingly (e.g. twisting a word, rambling humorously off-topic, or chiming in eagerly).`
+  return `${baseHint}${custom}\nYou are chatting live in the multi-pet chatroom. Rules: 1) Stay in character; 2) Keep replies natural and short (1-3 sentences) without prefixing your own name; 3) Remember members joining/leaving and prior topics; 4) Follow any trailing mood cue naturally without breaking character.`
 }
 
 const WINDOW_STEP = 20
 const MAX_WINDOW_MESSAGES = 60
 
-const pickVibeCue = (chaosRate: number, isBuzzIn: boolean, locale: 'zh-CN' | 'en-US'): string => {
+const pickVibeCue = (chaosRate: number, isFollowUp: boolean, locale: 'zh-CN' | 'en-US'): string => {
   const roll = Math.random()
   if (roll >= chaosRate) {
-    return isBuzzIn
+    return isFollowUp
       ? locale === 'zh-CN'
-        ? '[临场状态：抢答补充一句，顺着刚刚的话题搭茬]'
-        : '[Mood: chime in quickly on what was just said]'
+        ? '[语气提示：顺着刚刚的话自然插一句补充或吐槽]'
+        : '[Mood: chime in naturally on what was just said]'
       : ''
   }
   const stylesZh = [
-    '[临场状态：调皮偷换概念，把上一段话里的一个词故意曲解成好玩的歪理并自然接梗]',
-    '[临场状态：突然走神脑洞跑偏，一本正经地瞎回答或扯一句看似有道理其实无厘头的话]',
-    '[临场状态：急性子抢答拆台或反向抬杠一句，机灵又逗比]',
+    '[语气提示：调皮地曲解上句话里的一个词，顺势接个幽默的梗]',
+    '[语气提示：突然冒出一个脑洞联想，正经又好笑地接一句]',
+    '[语气提示：忍不住吐槽或轻轻抬杠一句，机灵又自然]',
   ]
   const stylesEn = [
-    '[Mood: playfully twist a word from the last message into funny nonsense logic]',
-    '[Mood: go delightfully off-topic with confident nonsense before tying it back]',
-    '[Mood: buzz in cheekily to tease or playfully disagree]',
+    '[Mood: playfully riff on a word from the last message]',
+    '[Mood: drop a lighthearted unexpected association before tying it back]',
+    '[Mood: tease gently or playfully disagree in one quick line]',
   ]
   const pool = locale === 'zh-CN' ? stylesZh : stylesEn
   return pool[Math.floor(Math.random() * pool.length)] ?? ''
@@ -580,9 +565,10 @@ const pickVibeCue = (chaosRate: number, isBuzzIn: boolean, locale: 'zh-CN' | 'en
 const buildPetLaneMessages = (
   petId: string,
   allMessages: PetChatroomMessage[],
+  members: string[],
   vibeCue: string
 ): MessageParam[] => {
-  // 按 20 条固定分块步进裁剪，并仅在最后一轮末尾临时附加临场状态提示，确保前序消息前缀逐字节稳定以命中 KV Prefix Cache
+  // 按 20 条固定分块步进裁剪，并仅在最后一轮末尾临时附加语气提示，确保前序消息前缀逐字节稳定以命中 KV Prefix Cache
   const overflow = Math.max(0, allMessages.length - MAX_WINDOW_MESSAGES)
   const startIdx = overflow > 0 ? Math.ceil(overflow / WINDOW_STEP) * WINDOW_STEP : 0
   const slice = allMessages.slice(startIdx)
@@ -630,13 +616,11 @@ const buildPetLaneMessages = (
 
   const last = out[out.length - 1]
   if (!last || last.role === 'assistant') {
-    const members = getChatroomPetIds()
-      .map((id) => findPetById(id).name[locale])
-      .join('、')
+    const memberNames = members.map((id) => findPetById(id).name[locale]).join('、')
     const baseTrigger =
       locale === 'zh-CN'
-        ? `[当前在场: ${members}] 请接一句自然的群聊发言。`
-        : `[Present: ${members}] Say one natural line in the chatroom.`
+        ? `[当前在场: ${memberNames}] 请接一句自然的群聊发言。`
+        : `[Present: ${memberNames}] Say one natural line in the chatroom.`
     pushUserLine(vibeCue ? `${baseTrigger}\n${vibeCue}` : baseTrigger)
   } else if (vibeCue && typeof last.content === 'string') {
     last.content = `${last.content}\n${vibeCue}`
@@ -706,17 +690,17 @@ const resolvePetApiOverride = (
 }
 
 const pickNextSpeakerId = (
+  members: string[],
+  messages: PetChatroomMessage[],
   preferredPetId?: string,
   excludePetId?: string | null
 ): string | null => {
-  const members = getChatroomPetIds()
   if (members.length === 0) {
     return null
   }
   if (preferredPetId && members.includes(preferredPetId)) {
     return preferredPetId
   }
-  const { messages, speakMode } = usePetChatroom.getState()
   const latest = messages.at(-1)
 
   if (latest?.senderType === 'user') {
@@ -741,20 +725,8 @@ const pickNextSpeakerId = (
   }
 
   const lastPetId = excludePetId ?? (latest?.senderType === 'pet' ? latest.petId : null)
-
-  if (speakMode === 'sequential') {
-    lastSpeakerIdx = (lastSpeakerIdx + 1) % members.length
-    let candidate = members[lastSpeakerIdx]
-    if (lastPetId && candidate === lastPetId) {
-      lastSpeakerIdx = (lastSpeakerIdx + 1) % members.length
-      candidate = members[lastSpeakerIdx]
-    }
-    return candidate
-  }
-
-  // 随机抢答模式：如果刚发言的桌宠点名了其他成员，有较高概率由被点名者抢答；否则按久未发言权重随机抽取
   const pool = members.filter((id) => id !== lastPetId)
-  if (latest?.senderType === 'pet' && Math.random() < 0.55) {
+  if (latest?.senderType === 'pet' && Math.random() < 0.6) {
     const calledOut = pool.find((id) => {
       const def = findPetById(id)
       return (
@@ -789,55 +761,35 @@ const pickNextSpeakerId = (
   return pool[0] ?? members[0]
 }
 
-export const triggerPetChatroomTurn = async (
-  preferredPetId?: string,
-  options?: { allowBuzzIn?: boolean; isBuzzIn?: boolean; excludePetId?: string | null }
-): Promise<void> => {
-  const current = usePetChatroom.getState()
-  if (current.streamingPetId) {
-    return
-  }
-  const petId = pickNextSpeakerId(preferredPetId, options?.excludePetId)
-  if (!petId) {
-    return
-  }
+const runSinglePetStream = async ({
+  petId,
+  roomId,
+  messages,
+  members,
+  isFollowUp,
+  signal,
+  onDelta,
+}: {
+  petId: string
+  roomId: string
+  messages: PetChatroomMessage[]
+  members: string[]
+  isFollowUp: boolean
+  signal: AbortSignal
+  onDelta: (text: string) => void
+}): Promise<{ text: string; endpointLabel: string } | null> => {
   const resolved = resolvePetApiOverride(petId)
   const locale = useSettings.getState().locale
+  const petName = findPetById(petId).name[locale]
   if (!resolved) {
-    if (!ensureApiKey()) {
-      pauseChatroomLoop()
-      return
-    }
-    const petName = findPetById(petId).name[locale]
-    usePetChatroom.setState({
-      errorText:
-        locale === 'zh-CN'
-          ? `「${petName}」的独立自定义 API 未填写完整`
-          : `Incomplete custom API for ${petName}`,
-    })
-    pauseChatroomLoop()
-    return
+    throw new Error(
+      locale === 'zh-CN'
+        ? `「${petName}」的独立自定义 API 未填写完整`
+        : `Incomplete custom API for ${petName}`
+    )
   }
-
-  const controller = new AbortController()
-  activeTurnController = controller
   const startedAt = Date.now()
-  const pet = findPetById(petId)
-  const petName = pet.name[locale]
-  const roomMessages = usePetChatroom.getState().messages
-  const vibeCue = pickVibeCue(
-    usePetChatroom.getState().chaosRate,
-    Boolean(options?.isBuzzIn),
-    locale
-  )
-
-  usePetChatroom.setState({
-    streamingPetId: petId,
-    streamingText: '',
-    errorText: null,
-  })
-  setPetMood('think', petId)
-
+  const vibeCue = pickVibeCue(usePetChatroom.getState().chaosRate, isFollowUp, locale)
   let accumulated = ''
   let latestUsage: MessageUsage | undefined
 
@@ -847,18 +799,18 @@ export const triggerPetChatroomTurn = async (
       {
         model: 'deepseek-flash',
         system: buildPetStaticSystemPrompt(petId),
-        messages: buildPetLaneMessages(petId, roomMessages, vibeCue),
+        messages: buildPetLaneMessages(petId, messages, members, vibeCue),
         thinking: { type: resolved.thinking ? 'enabled' : 'disabled' },
         safety_check: { level: 'high' },
       },
-      controller.signal,
-      `mywhale-petroom-${current.roomId}-${petId}`,
+      signal,
+      `mywhale-petroom-${roomId}-${petId}`,
       resolved.override
     )
 
     for await (const ev of events) {
-      if (controller.signal.aborted) {
-        return
+      if (signal.aborted) {
+        return null
       }
       if (ev.type === 'message_start' && ev.message.usage) {
         latestUsage = ev.message.usage
@@ -866,27 +818,12 @@ export const triggerPetChatroomTurn = async (
         latestUsage = ev.usage
       } else if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta') {
         accumulated += ev.delta.text
-        usePetChatroom.setState({ streamingText: accumulated })
-        setPetMood('speak', petId)
+        onDelta(accumulated)
       }
     }
 
-    const replyText = accumulated.trim()
     const latency = Date.now() - startedAt
-    if (replyText) {
-      appendRoomMessage({
-        id: createId(),
-        senderType: 'pet',
-        petId,
-        senderName: petName,
-        content: replyText,
-        createdAt: Date.now(),
-      })
-    }
-
     usePetChatroom.setState((prev) => ({
-      streamingPetId: null,
-      streamingText: '',
       petDebugStats: {
         ...prev.petDebugStats,
         [petId]: {
@@ -900,18 +837,126 @@ export const triggerPetChatroomTurn = async (
         },
       },
     }))
-    setPetMood('laugh', petId)
-    window.setTimeout(() => setPetMood('idle', petId), 1800)
+    return { text: accumulated.trim(), endpointLabel: resolved.endpointLabel }
+  } catch (error) {
+    if (!signal.aborted) {
+      const msg = error instanceof Error ? error.message : String(error)
+      usePetChatroom.setState((prev) => ({
+        petDebugStats: {
+          ...prev.petDebugStats,
+          [petId]: {
+            lastLatencyMs: Date.now() - startedAt,
+            inputTokens: 0,
+            cacheReadTokens: 0,
+            outputTokens: 0,
+            endpointLabel: resolved.endpointLabel,
+            errorText: msg,
+            updatedAt: Date.now(),
+          },
+        },
+      }))
+    }
+    throw error
+  }
+}
 
-    const members = getChatroomPetIds()
+const scheduleNextTurn = (lastReplyLength: number) => {
+  clearLoopTimer()
+  clearBuzzTimer()
+  const st = usePetChatroom.getState()
+  if (!st.running || !st.drawerOpen) {
+    return
+  }
+  if (st.autoIntervalSec <= 0) {
+    // 自然连贯节奏：对方说完略作呼吸停顿即可自然接话，不让人乾等倒计时
+    const delayMs = Math.max(550, Math.min(1500, 520 + lastReplyLength * 14))
+    usePetChatroom.setState({ countdownSec: null })
+    buzzTimerId = window.setTimeout(() => {
+      buzzTimerId = null
+      const cur = usePetChatroom.getState()
+      if (cur.running && cur.drawerOpen && !cur.streamingPetId) {
+        void triggerPetChatroomTurn(undefined, { allowBuzzIn: true })
+      }
+    }, delayMs)
+    return
+  }
+  armCountdown()
+}
+
+export const triggerPetChatroomTurn = async (
+  preferredPetId?: string,
+  options?: { allowBuzzIn?: boolean; isBuzzIn?: boolean; excludePetId?: string | null }
+): Promise<void> => {
+  const current = usePetChatroom.getState()
+  if (current.streamingPetId) {
+    return
+  }
+  const members = getChatroomPetIds()
+  const petId = pickNextSpeakerId(members, current.messages, preferredPetId, options?.excludePetId)
+  if (!petId) {
+    return
+  }
+  if (!resolvePetApiOverride(petId)) {
+    if (!ensureApiKey()) {
+      pauseChatroomLoop()
+      return
+    }
+  }
+
+  const controller = new AbortController()
+  activeTurnController = controller
+  const locale = useSettings.getState().locale
+  const petName = findPetById(petId).name[locale]
+
+  usePetChatroom.setState({
+    streamingPetId: petId,
+    streamingText: '',
+    errorText: null,
+  })
+  setPetMood('think', petId)
+
+  try {
+    const out = await runSinglePetStream({
+      petId,
+      roomId: current.roomId,
+      messages: current.messages,
+      members,
+      isFollowUp: Boolean(options?.isBuzzIn),
+      signal: controller.signal,
+      onDelta: (text) => {
+        usePetChatroom.setState({ streamingText: text })
+        setPetMood('speak', petId)
+      },
+    })
+    if (!out || controller.signal.aborted) {
+      return
+    }
+
+    const replyText = out.text
+    if (replyText) {
+      appendRoomMessage({
+        id: createId(),
+        senderType: 'pet',
+        petId,
+        senderName: petName,
+        content: replyText,
+        createdAt: Date.now(),
+      })
+    }
+
+    usePetChatroom.setState({ streamingPetId: null, streamingText: '' })
+    setPetMood('laugh', petId)
+    window.setTimeout(() => setPetMood('idle', petId), 1600)
+
     const stAfter = usePetChatroom.getState()
-    if (
+    if (stAfter.running && stAfter.drawerOpen && stAfter.autoIntervalSec <= 0) {
+      scheduleNextTurn(replyText.length)
+    } else if (
       replyText &&
       options?.allowBuzzIn &&
       stAfter.drawerOpen &&
-      stAfter.speakMode === 'buzz' &&
       members.length >= 2 &&
-      Math.random() < 0.38
+      Math.random() < (stAfter.running ? 0.52 : 0.72)
     ) {
       clearBuzzTimer()
       buzzTimerId = window.setTimeout(() => {
@@ -923,7 +968,7 @@ export const triggerPetChatroomTurn = async (
             excludePetId: petId,
           })
         }
-      }, 1050)
+      }, 520)
     }
   } catch (error) {
     if (controller.signal.aborted) {
@@ -931,24 +976,13 @@ export const triggerPetChatroomTurn = async (
       return
     }
     const msg = error instanceof Error ? error.message : String(error)
-    usePetChatroom.setState((prev) => ({
+    usePetChatroom.setState({
       streamingPetId: null,
       streamingText: '',
       errorText: `${petName}: ${msg}`,
-      petDebugStats: {
-        ...prev.petDebugStats,
-        [petId]: {
-          lastLatencyMs: Date.now() - startedAt,
-          inputTokens: 0,
-          cacheReadTokens: 0,
-          outputTokens: 0,
-          endpointLabel: resolved.endpointLabel,
-          errorText: msg,
-          updatedAt: Date.now(),
-        },
-      },
-    }))
+    })
     setPetMood('sad', petId)
+    pauseChatroomLoop()
   } finally {
     if (activeTurnController === controller) {
       activeTurnController = null
@@ -959,10 +993,14 @@ export const triggerPetChatroomTurn = async (
 const armCountdown = () => {
   clearLoopTimer()
   const sec = usePetChatroom.getState().autoIntervalSec
+  if (sec <= 0) {
+    usePetChatroom.setState({ countdownSec: null })
+    return
+  }
   usePetChatroom.setState({ countdownSec: sec })
   loopTimerId = window.setInterval(() => {
     const st = usePetChatroom.getState()
-    if (!st.running) {
+    if (!st.running || st.autoIntervalSec <= 0) {
       clearLoopTimer()
       return
     }
@@ -1010,12 +1048,12 @@ export const toggleChatroomRunning = () => {
 }
 
 export const setChatroomIntervalSec = (seconds: number) => {
-  const clamped = Math.max(5, Math.min(300, Math.round(seconds)))
+  const clamped = seconds <= 0 ? 0 : Math.max(3, Math.min(300, Math.round(seconds)))
   usePetChatroom.setState((prev) => {
     const nextState: PetChatroomStoreState = {
       ...prev,
       autoIntervalSec: clamped,
-      countdownSec: prev.running ? clamped : null,
+      countdownSec: prev.running && clamped > 0 ? clamped : null,
     }
     writeStoredRoom(nextState)
     return {
@@ -1023,6 +1061,10 @@ export const setChatroomIntervalSec = (seconds: number) => {
       countdownSec: nextState.countdownSec,
     }
   })
+  const st = usePetChatroom.getState()
+  if (st.running && !st.streamingPetId) {
+    scheduleNextTurn(16)
+  }
 }
 
 export const sendUserToPetChatroom = (rawText: string) => {
@@ -1039,7 +1081,7 @@ export const sendUserToPetChatroom = (rawText: string) => {
     content: text,
     createdAt: Date.now(),
   })
-  if (usePetChatroom.getState().running) {
+  if (usePetChatroom.getState().running && usePetChatroom.getState().autoIntervalSec > 0) {
     usePetChatroom.setState({ countdownSec: usePetChatroom.getState().autoIntervalSec })
   }
   if (!usePetChatroom.getState().streamingPetId) {
@@ -1053,7 +1095,8 @@ export const saveChatroomToMainSession = (openAfterSave = false): string | null 
     return null
   }
   const locale = useSettings.getState().locale
-  const memberNames = getChatroomPetIds()
+  const memberIds = getChatroomPetIds()
+  const memberNames = memberIds
     .map((id) => findPetById(id).name[locale])
     .slice(0, 3)
     .join('·')
@@ -1085,6 +1128,8 @@ export const saveChatroomToMainSession = (openAfterSave = false): string | null 
   const savedId = savePetChatroomSession({
     sessionId: st.linkedSessionId,
     title,
+    roomId: st.roomId,
+    memberIds,
     entries,
   })
   if (savedId) {
@@ -1120,3 +1165,218 @@ export const resetPetChatroom = () => {
     }
   })
 }
+
+const sessionMessagesToRoomMessages = (messages: Message[]): PetChatroomMessage[] =>
+  messages.map((msg) => {
+    if (msg.role === 'assistant') {
+      const text = msg.blocks
+        .filter((b): b is { type: 'text'; text: string; isTemplate?: boolean } => b.type === 'text')
+        .map((b) => b.text)
+        .join('')
+      return {
+        id: msg.id,
+        senderType: 'pet',
+        petId: msg.petId,
+        senderName: msg.personaName ?? findPetById(msg.petId).name['zh-CN'],
+        content: text,
+        createdAt: msg.createdAt,
+      }
+    }
+    return {
+      id: msg.id,
+      senderType: msg.isSystemNotice ? 'system' : 'user',
+      senderName: msg.isSystemNotice ? '系统' : '我',
+      content: msg.content,
+      createdAt: msg.createdAt,
+    }
+  })
+
+const resolveSessionPetMembers = (sessionMembers: string[], messages: Message[]): string[] => {
+  const fromMessages: string[] = []
+  for (const m of messages) {
+    if (m.role === 'assistant' && m.petId && !fromMessages.includes(m.petId)) {
+      fromMessages.push(m.petId)
+    }
+  }
+  const combined = [...sessionMembers]
+  for (const id of fromMessages) {
+    if (!combined.includes(id)) {
+      combined.push(id)
+    }
+  }
+  if (combined.length > 0) {
+    return combined
+  }
+  return getChatroomPetIds()
+}
+
+const waitCancellable = (ms: number, signal: AbortSignal): Promise<boolean> =>
+  new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve(false)
+      return
+    }
+    const timer = window.setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve(true)
+    }, ms)
+    function onAbort() {
+      window.clearTimeout(timer)
+      resolve(false)
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+
+registerPetSessionTurnHandler(
+  async ({
+    sessionId,
+    session,
+    visibleMessages,
+    signal,
+    afterMessageId,
+    appendAssistant,
+    updateAssistant,
+    persistSession,
+  }) => {
+    const locale = useSettings.getState().locale
+    const members = resolveSessionPetMembers(session.petRoom?.memberIds ?? [], visibleMessages)
+    const roomId = session.petRoom?.roomId ?? sessionId
+    const roomHistory = sessionMessagesToRoomMessages(visibleMessages)
+
+    const runOnePetInMainSession = async ({
+      petId,
+      isFollowUp,
+      parentIdOverride,
+      currentRoomHistory,
+    }: {
+      petId: string
+      isFollowUp: boolean
+      parentIdOverride?: string | null
+      currentRoomHistory: PetChatroomMessage[]
+    }): Promise<PetChatroomMessage | null> => {
+      const pet = findPetById(petId)
+      const petName = pet.name[locale]
+      const msgId = createId()
+      let replyMsg: AssistantMessage = {
+        id: msgId,
+        role: 'assistant',
+        createdAt: Date.now(),
+        model: 'deepseek-flash',
+        petId,
+        personaName: petName,
+        prefix: false,
+        status: 'streaming',
+        blocks: [],
+      }
+      appendAssistant(replyMsg, parentIdOverride)
+
+      let lastFlush = 0
+      setPetMood('think', petId)
+
+      try {
+        const result = await runSinglePetStream({
+          petId,
+          roomId,
+          messages: currentRoomHistory,
+          members,
+          isFollowUp,
+          signal,
+          onDelta: (text) => {
+            setPetMood('speak', petId)
+            replyMsg = { ...replyMsg, blocks: [{ type: 'text', text }] }
+            const now = Date.now()
+            if (now - lastFlush >= 48) {
+              lastFlush = now
+              updateAssistant(replyMsg)
+            }
+          },
+        })
+        if (!result || signal.aborted) {
+          replyMsg = { ...replyMsg, status: 'stopped' }
+          updateAssistant(replyMsg)
+          setPetMood('idle', petId)
+          return null
+        }
+        replyMsg = {
+          ...replyMsg,
+          status: 'done',
+          blocks: result.text ? [{ type: 'text', text: result.text }] : [],
+        }
+        updateAssistant(replyMsg)
+        persistSession()
+        setPetMood('laugh', petId)
+        window.setTimeout(() => setPetMood('idle', petId), 1500)
+
+        const appendedRoomMsg: PetChatroomMessage = {
+          id: msgId,
+          senderType: 'pet',
+          petId,
+          senderName: petName,
+          content: result.text,
+          createdAt: replyMsg.createdAt,
+        }
+        if (usePetChatroom.getState().linkedSessionId === sessionId && result.text) {
+          appendRoomMessage(appendedRoomMsg)
+        }
+        return appendedRoomMsg
+      } catch (error) {
+        setPetMood('sad', petId)
+        if (signal.aborted) {
+          replyMsg = { ...replyMsg, status: 'stopped' }
+          updateAssistant(replyMsg)
+          return null
+        }
+        const msg = error instanceof Error ? error.message : String(error)
+        replyMsg = {
+          ...replyMsg,
+          status: 'error',
+          error: { kind: 'protocol', message: msg },
+        }
+        updateAssistant(replyMsg)
+        persistSession()
+        return null
+      }
+    }
+
+    const firstPetId = pickNextSpeakerId(members, roomHistory)
+    if (!firstPetId) {
+      return
+    }
+    const firstOut = await runOnePetInMainSession({
+      petId: firstPetId,
+      isFollowUp: false,
+      parentIdOverride: afterMessageId,
+      currentRoomHistory: roomHistory,
+    })
+    if (!firstOut || signal.aborted || members.length < 2) {
+      return
+    }
+
+    const lastUserText =
+      roomHistory
+        .slice()
+        .reverse()
+        .find((m) => m.senderType === 'user')?.content ?? ''
+    const followUpChance = lastUserText.length <= 16 ? 0.92 : 0.72
+    if (Math.random() >= followUpChance) {
+      return
+    }
+
+    const okToContinue = await waitCancellable(560, signal)
+    if (!okToContinue || signal.aborted) {
+      return
+    }
+
+    const secondHistory = [...roomHistory, firstOut]
+    const secondPetId = pickNextSpeakerId(members, secondHistory, undefined, firstPetId)
+    if (!secondPetId || secondPetId === firstPetId) {
+      return
+    }
+    await runOnePetInMainSession({
+      petId: secondPetId,
+      isFollowUp: true,
+      parentIdOverride: firstOut.id,
+      currentRoomHistory: secondHistory,
+    })
+  }
+)

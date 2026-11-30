@@ -908,12 +908,62 @@ async fn try_jina_reader(client: &reqwest::Client, clean_url: &str) -> Option<(S
     Some((title, trimmed))
 }
 
+fn is_private_or_local_url(raw_url: &str) -> bool {
+    let trimmed = raw_url.trim();
+    let after_scheme = if let Some(rest) = trimmed.strip_prefix("http://") {
+        rest
+    } else if let Some(rest) = trimmed.strip_prefix("https://") {
+        rest
+    } else {
+        return true;
+    };
+    let authority = after_scheme.split(&['/', '?', '#'][..]).next().unwrap_or("");
+    let host_port = authority.rsplit('@').next().unwrap_or("");
+    let host_raw = if host_port.starts_with('[') {
+        host_port
+            .trim_start_matches('[')
+            .split(']')
+            .next()
+            .unwrap_or("")
+    } else {
+        host_port.split(':').next().unwrap_or("")
+    };
+    let host = host_raw.to_ascii_lowercase();
+    if host.is_empty()
+        || host == "localhost"
+        || host.ends_with(".localhost")
+        || host.ends_with(".local")
+        || host == "0.0.0.0"
+        || host == "::1"
+        || host == "::"
+        || host.starts_with("127.")
+        || host.starts_with("10.")
+        || host.starts_with("192.168.")
+        || host.starts_with("169.254.")
+        || host.starts_with("fc")
+        || host.starts_with("fd")
+        || host.starts_with("fe80:")
+    {
+        return true;
+    }
+    if let Some(rest) = host.strip_prefix("172.") {
+        if let Some(second_str) = rest.split('.').next() {
+            if let Ok(second) = second_str.parse::<u8>() {
+                if (16..=31).contains(&second) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 fn run_fetch(client: &reqwest::Client, cache: &MemoryToolCache, raw_url: &str) -> Value {
     let clean = raw_url.trim();
     if !clean.starts_with("http://") && !clean.starts_with("https://") {
         return json!({ "ok": false, "url": clean, "error": "仅支持 http/https" });
     }
-    if clean.contains("://127.") || clean.contains("://localhost") || clean.contains("://192.168.") || clean.contains("://10.") {
+    if is_private_or_local_url(clean) {
         return json!({ "ok": false, "url": clean, "error": "禁止抓取本地地址" });
     }
     if let Ok(guard) = cache.fetch.lock() {
@@ -1335,6 +1385,8 @@ fn handle_tcp_client(mut stream: TcpStream, client: reqwest::Client, cache: Arc<
                         "content": mapped
                     }));
                 }
+            } else {
+                official_search_fallback = true;
             }
         }
 
@@ -1621,6 +1673,19 @@ mod proxy_tests {
             sanitize_search_query("请帮我搜索 <latest_reminder>hidden</latest_reminder> Agent-Reach 是什么？"),
             "Agent-Reach 是什么"
         );
+    }
+
+    #[test]
+    fn blocks_ssrf_local_and_private_urls() {
+        assert!(is_private_or_local_url("http://127.0.0.1:8787/test"));
+        assert!(is_private_or_local_url("http://localhost:3000"));
+        assert!(is_private_or_local_url("http://169.254.169.254/latest/meta-data"));
+        assert!(is_private_or_local_url("http://172.16.0.1/admin"));
+        assert!(is_private_or_local_url("http://172.31.255.254/x"));
+        assert!(!is_private_or_local_url("https://172.32.0.1/ok"));
+        assert!(is_private_or_local_url("http://[::1]:8080/"));
+        assert!(is_private_or_local_url("http://0.0.0.0:8080/"));
+        assert!(!is_private_or_local_url("https://example.com/article"));
     }
 
     #[test]

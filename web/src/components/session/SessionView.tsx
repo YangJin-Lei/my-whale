@@ -6,8 +6,9 @@ import { getSessionCompactionStats } from '../../services/chat/store.js'
 import type { CompactionLevel, Session } from '../../services/chat/types.js'
 import { useSettings } from '../../services/settings.js'
 import { ChatInput } from '../chatInput/ChatInput.js'
-import { IconGamepadOutline16 } from '../base/icons.js'
+import { IconGamepadOutline16, IconSlidesOutline16 } from '../base/icons.js'
 import { openGameDrawer } from '../../game/store.js'
+import { openOfficeStudio } from '../office/officeStudioState.js'
 import { MessageList } from '../messages/MessageList.js'
 import { SessionPersonaMenu } from '../persona/SessionPersonaMenu.js'
 import { CompactionModal } from './CompactionModal.js'
@@ -52,10 +53,20 @@ export const SessionView = ({
             {title}
           </div>
           <SessionPersonaMenu session={session} streaming={streaming} />
-          <button type="button" className={styles.gameBtn} onClick={openGameDrawer}>
-            <IconGamepadOutline16 />
-            <span>{t('miniGames')}</span>
-          </button>
+          <div className={styles.headerActions}>
+            <button
+              type="button"
+              className={styles.gameBtn}
+              onClick={() => openOfficeStudio('ppt')}
+            >
+              <IconSlidesOutline16 />
+              <span>{t('officeStudio')}</span>
+            </button>
+            <button type="button" className={styles.gameBtn} onClick={openGameDrawer}>
+              <IconGamepadOutline16 />
+              <span>{t('miniGames')}</span>
+            </button>
+          </div>
         </div>
       )}
       <MessageList

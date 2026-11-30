@@ -762,6 +762,70 @@ export const stopReply = (sessionId: string) => getStreamController(sessionId)?.
  * 提交指定会话的最新草稿；null 表示新建会话。
  * 同步接收成功才清空草稿，附件原件由会话接管；保存失败仍通过保存入口重试。
  */
+export type PetSessionTurnHandler = (params: {
+  sessionId: string
+  session: Session
+  visibleMessages: Message[]
+  signal: AbortSignal
+  afterMessageId?: string | null
+  appendAssistant: (msg: AssistantMessage, parentIdOverride?: string | null) => void
+  updateAssistant: (msg: AssistantMessage) => void
+  persistSession: () => void
+}) => Promise<void>
+
+let petSessionTurnHandler: PetSessionTurnHandler | null = null
+
+export const registerPetSessionTurnHandler = (handler: PetSessionTurnHandler) => {
+  petSessionTurnHandler = handler
+}
+
+export const isPetChatroomSession = (session: Session): boolean =>
+  Boolean(session.petRoom) ||
+  session.messages.some((message) => message.role === 'assistant' && Boolean(message.petId))
+
+const runPetSessionTurn = async (sessionId: string, afterMessageId?: string | null) => {
+  const handler = petSessionTurnHandler
+  const session = getSession(sessionId)
+  if (!handler || !session) {
+    return
+  }
+  const controller = new AbortController()
+  set((state) => ({ streaming: { ...state.streaming, [sessionId]: controller } }))
+
+  try {
+    await handler({
+      sessionId,
+      session,
+      visibleMessages: getVisibleMessages(session),
+      signal: controller.signal,
+      afterMessageId,
+      appendAssistant: (msg, parentIdOverride) => {
+        updateSession(sessionId, (current) => {
+          const fallbackParent = getVisibleMessages(current).at(-1)?.id ?? null
+          const parentId = parentIdOverride === undefined ? fallbackParent : parentIdOverride
+          return {
+            ...appendBranch(current, parentId, [msg]),
+            updatedAt: Date.now(),
+          }
+        })
+      },
+      updateAssistant: (msg) => {
+        updateReply(sessionId, msg)
+      },
+      persistSession: () => {
+        persist(sessionId)
+      },
+    })
+  } finally {
+    set((state) => ({
+      streaming: Object.fromEntries(
+        Object.entries(state.streaming).filter(([id]) => id !== sessionId)
+      ),
+    }))
+    persist(sessionId)
+  }
+}
+
 export const sendMessage = (targetSessionId: string | null) => {
   if (get().importingHistory || !get().ready) {
     return false
@@ -832,6 +896,16 @@ export const sendMessage = (targetSessionId: string | null) => {
     })),
     createdAt: now,
   }
+  if (isPetChatroomSession(current) && petSessionTurnHandler) {
+    updateSession(sessionId, (session) => ({
+      ...appendBranch(session, history.at(-1)?.id ?? null, [question]),
+      updatedAt: now,
+    }))
+    persist(sessionId)
+    clearSentDraft(targetSessionId)
+    void runPetSessionTurn(sessionId, question.id)
+    return true
+  }
   const reply = createReply(sessionId)
   updateSession(sessionId, (session) => ({
     ...appendBranch(session, history.at(-1)?.id ?? null, [question, reply]),
@@ -861,6 +935,11 @@ export const regenerateReply = (sessionId: string, messageId?: string) => {
   const path = getVisibleMessages(session)
   const index =
     messageId === undefined ? path.length - 1 : path.findIndex((m) => m.id === messageId)
+  if (isPetChatroomSession(session) && petSessionTurnHandler && path[index]?.role === 'assistant') {
+    const parentId = path[index - 1]?.id ?? null
+    void runPetSessionTurn(sessionId, parentId)
+    return
+  }
   const question = path[index - 1]
   if (question?.role !== 'user' || path[index]?.role !== 'assistant') {
     return
@@ -1978,6 +2057,8 @@ export type PetChatroomSaveEntry = {
 export const savePetChatroomSession = (params: {
   sessionId?: string | null
   title: string
+  roomId?: string
+  memberIds?: string[]
   entries: PetChatroomSaveEntry[]
 }): string | null => {
   if (params.entries.length === 0) {
@@ -2022,6 +2103,13 @@ export const savePetChatroomSession = (params: {
   })
 
   const prevSession = existing ? getSession(existing) : undefined
+  const petRoom =
+    params.roomId || params.memberIds?.length
+      ? {
+          roomId: params.roomId ?? prevSession?.petRoom?.roomId ?? id,
+          memberIds: params.memberIds ?? prevSession?.petRoom?.memberIds ?? [],
+        }
+      : prevSession?.petRoom
   const session: Session = {
     id,
     title: params.title.trim() || '桌宠聊天室',
@@ -2030,6 +2118,7 @@ export const savePetChatroomSession = (params: {
     messages,
     rootMessageId: messages[0]?.id ?? null,
     persona: prevSession?.persona,
+    ...(petRoom ? { petRoom } : {}),
   }
 
   touchSession(id)

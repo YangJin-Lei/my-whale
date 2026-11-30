@@ -1,7 +1,7 @@
 import { streamMessage } from '../api/client.js'
 import { useBalance } from '../balance.js'
 import type { MemoryScope } from '../persona/types.js'
-import { getActiveApiKey, useSettings } from '../settings.js'
+import { getActiveApiKey, hasConfiguredActiveApi, useSettings } from '../settings.js'
 import { buildExtractUserPrompt, EXTRACT_SYSTEM_PROMPT } from './extractPrompt.js'
 import { hasSensitiveInfo } from './sensitive.js'
 import { addMemory, deleteMemory, updateMemory, useMemoryStore } from './store.js'
@@ -97,8 +97,8 @@ export const seedExtractedBaseline = (sessionId: string, turnCount: number) => {
 }
 
 const canRunAutoExtract = (snapshot: ExtractSnapshot): boolean => {
-  const { apiKey, memoryEnabled, memoryAuto } = useSettings.getState()
-  if (!apiKey || !memoryEnabled || !memoryAuto) {
+  const settings = useSettings.getState()
+  if (!hasConfiguredActiveApi(settings) || !settings.memoryEnabled || !settings.memoryAuto) {
     return false
   }
   if (snapshot.incognito || snapshot.ephemeral) {

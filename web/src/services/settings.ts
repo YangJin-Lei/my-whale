@@ -250,6 +250,11 @@ const initialApiProvider = (): ApiProvider =>
 const initialCustomApiProtocol = (): CustomApiProtocol =>
   read(KEYS.customApiProtocol) === 'anthropic' ? 'anthropic' : 'openai'
 
+const initialCompactionLevel = (): 'light' | 'medium' | 'heavy' => {
+  const saved = read(KEYS.compactionLevel)
+  return saved === 'medium' || saved === 'heavy' ? saved : 'light'
+}
+
 export const PET_SIZE_MIN = 32
 export const PET_MAX_DESKTOP = 3
 export const PET_CHATROOM_MAX = 8
@@ -358,7 +363,7 @@ export const useSettings = create<Settings>(() => ({
   // 上下文压缩总开关：默认关闭，用户手动开启后才显示压缩入口与档位选择
   compactionEnabled: read(KEYS.compactionEnabled) === 'true',
   compactionAuto: read(KEYS.compactionAuto) === 'true',
-  compactionLevel: (read(KEYS.compactionLevel) as 'light' | 'medium' | 'heavy' | null) || 'light',
+  compactionLevel: initialCompactionLevel(),
   gameCacheEnabled: read(KEYS.gameCacheEnabled) !== 'false',
 }))
 

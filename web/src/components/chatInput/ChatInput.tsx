@@ -8,10 +8,12 @@ import {
   IconPaperclipOutline16,
   IconPlusOutline16,
   IconSendOutline16,
+  IconSlidesOutline16,
   IconStopFill16,
   IconThinkOutline14,
 } from '../base/icons.js'
 import { openCompactionModal } from '../../services/chat/compaction.js'
+import { openOfficeStudio } from '../office/officeStudioState.js'
 import { getActiveApiKey, setSearch, setThinking, useSettings } from '../../services/settings.js'
 import { useIsMobile } from '../../app/viewport.js'
 import { sendMessage, stopReply, useChatStore } from '../../services/chat/store.js'
@@ -252,6 +254,18 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           >
             <IconPaperclipOutline16 />
             <span>{t('chatAttachFile')}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className={styles.plusMenuItem}
+            onClick={() => {
+              setMenuOpen(false)
+              openOfficeStudio('ppt')
+            }}
+          >
+            <IconSlidesOutline16 />
+            <span>{t('officeStudio')}</span>
           </button>
           {sessionId !== null && compactionEnabled ? (
             <button

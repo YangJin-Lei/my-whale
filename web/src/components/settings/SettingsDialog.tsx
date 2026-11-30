@@ -1108,7 +1108,7 @@ const IflytekTtsSetting = () => {
               type="text"
               className={styles.mirrorInput}
               value={appIdDraft}
-              placeholder="例如 5f3axxxx"
+              placeholder={t('settingsTtsIflytekAppIdPlaceholder')}
               autoComplete="off"
               spellCheck={false}
               onChange={(e) => setAppIdDraft(e.target.value)}
@@ -1123,7 +1123,11 @@ const IflytekTtsSetting = () => {
               type="password"
               className={styles.mirrorInput}
               value={apiKeyDraft}
-              placeholder={iflytekApiKey ? '已保存（留空保持不变）' : '请输入 APIKey'}
+              placeholder={
+                iflytekApiKey
+                  ? t('settingsTtsIflytekSavedPlaceholder')
+                  : t('settingsTtsIflytekKeyPlaceholder')
+              }
               autoComplete="off"
               spellCheck={false}
               onChange={(e) => setApiKeyDraft(e.target.value)}
@@ -1138,7 +1142,11 @@ const IflytekTtsSetting = () => {
               type="password"
               className={styles.mirrorInput}
               value={apiSecretDraft}
-              placeholder={iflytekApiSecret ? '已保存（留空保持不变）' : '请输入 APISecret'}
+              placeholder={
+                iflytekApiSecret
+                  ? t('settingsTtsIflytekSavedPlaceholder')
+                  : t('settingsTtsIflytekSecretPlaceholder')
+              }
               autoComplete="off"
               spellCheck={false}
               onChange={(e) => setApiSecretDraft(e.target.value)}

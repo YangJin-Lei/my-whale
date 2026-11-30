@@ -45,22 +45,34 @@
 
 .xsCard,
 .xsCardBack {
-  width: 24px;
-  height: 32px;
-  border-radius: 4px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  width: 28px;
+  height: 38px;
+  border-radius: 5px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.34);
 }
 
 .xsCard {
-  background: #ffffff;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  border: 1px solid #cbd5e1;
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 2px;
 }
 
 .xsCardBack {
-  background: repeating-linear-gradient(45deg, #2563eb 0px, #2563eb 3px, #1d4ed8 3px, #1d4ed8 6px);
-  border: 1px solid rgba(255, 255, 255, 0.7);
+  background: repeating-linear-gradient(45deg, #1d4ed8 0px, #1d4ed8 3px, #1e40af 3px, #1e40af 6px);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+}
+
+.multiplierPill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.24);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  color: #fde68a;
 }
 
 .budgetBadge {
@@ -169,6 +181,15 @@
   font-weight: 700;
 }
 
+.alertTag {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #ffffff;
+}
+
 .timerBadge {
   font-size: 10.5px;
   font-weight: 600;
@@ -212,22 +233,45 @@
   justify-content: center;
 }
 
+.playedWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.boomBadge {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #dc2626, #f59e0b);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(220, 38, 38, 0.45);
+}
+
 .playedCardsRow {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 3px;
+  padding-left: 4px;
 }
 
 .miniCard {
-  width: 28px;
-  height: 38px;
-  border-radius: 5px;
-  background: #ffffff;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+  width: 34px;
+  height: 48px;
+  border-radius: 6px;
+  padding: 2px;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  border: 1px solid #cbd5e1;
+  box-shadow: -1px 2px 6px rgba(0, 0, 0, 0.35);
   display: flex;
-  align-items: center;
-  justify-content: center;
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+.miniCardOverlap {
+  margin-left: -10px;
 }
 
 .passPill,
@@ -257,6 +301,27 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sortToggleBtn {
+  margin-left: auto;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(15, 23, 42, 0.42);
+  color: #e2e8f0;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.actionPassSuggest {
+  border-color: #fbbf24;
+  background: rgba(245, 158, 11, 0.22);
+  color: #fef3c7;
 }
 
 .playerTitle {
@@ -301,24 +366,28 @@
   flex-wrap: wrap;
   justify-content: center;
   align-items: flex-end;
-  padding: 10px 4px 4px;
-  row-gap: 8px;
+  padding: 12px 6px 4px;
+  row-gap: 10px;
 }
 
 .handCard {
   position: relative;
-  width: 34px;
-  height: 50px;
-  padding: 3px 2px;
-  border-radius: 6px;
+  width: clamp(38px, 9.6vw, 48px);
+  height: clamp(56px, 14vw, 70px);
+  padding: 4px 3px;
+  border-radius: 8px;
   border: 1px solid #cbd5e1;
-  background: #ffffff;
-  box-shadow: -1px 2px 6px rgba(0, 0, 0, 0.32);
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    -2px 3px 8px rgba(0, 0, 0, 0.34);
   cursor: pointer;
   display: flex;
   align-items: flex-start;
   justify-content: flex-start;
-  transition: transform 0.12s ease;
+  transition:
+    transform 0.14s ease,
+    box-shadow 0.14s ease;
 
   &:disabled {
     cursor: default;
@@ -326,43 +395,124 @@
 }
 
 .handCardOverlap {
-  margin-left: -10px;
+  margin-left: clamp(-18px, -3.5vw, -12px);
 }
 
 .handCardSelected {
-  transform: translateY(-10px);
+  transform: translateY(-13px);
   border-color: #4d6bfe;
-  box-shadow: 0 0 0 2px #4d6bfe;
+  box-shadow:
+    0 0 0 2px #60a5fa,
+    0 8px 16px rgba(15, 23, 42, 0.45);
 }
 
-.cardContent {
+.cardFaceWrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  font-weight: 800;
+}
+
+.cornerStack {
+  position: absolute;
+  top: 0;
+  left: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  line-height: 1.05;
-  font-weight: 700;
-  user-select: none;
-}
-
-.cardContentXs {
-  font-size: 10px;
-}
-
-.cardContentSm {
-  font-size: 11px;
+  line-height: 0.96;
 }
 
 .cardRank {
-  font-size: 12px;
-}
-
-.cardContentXs .cardRank,
-.cardContentSm .cardRank {
-  font-size: 10.5px;
+  font-size: 13px;
+  letter-spacing: -0.04em;
 }
 
 .cardSuit {
   font-size: 11px;
+}
+
+.jokerVerticalRank {
+  font-size: 11px;
+  line-height: 1;
+}
+
+.cardFaceXs .cardRank,
+.cardFaceXs .cardSuit,
+.cardFaceXs .jokerVerticalRank {
+  font-size: 9px;
+}
+
+.cardFaceXs .cornerStack,
+.cardFaceSm .cornerStack {
+  position: static;
+}
+
+.cardFaceSm .cardRank {
+  font-size: 11.5px;
+}
+
+.cardFaceSm .cardSuit,
+.cardFaceSm .jokerVerticalRank {
+  font-size: 10px;
+}
+
+.centerPip {
+  font-size: 22px;
+  line-height: 1;
+  margin-top: 8px;
+  opacity: 0.88;
+}
+
+.centerPipAce {
+  font-size: 27px;
+  opacity: 0.96;
+}
+
+.courtCenterFrame {
+  margin-top: 10px;
+  width: 24px;
+  height: 30px;
+  border-radius: 4px;
+  border: 1px solid rgba(180, 142, 70, 0.48);
+  background: rgba(254, 243, 199, 0.42);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.courtCenterGlyph {
+  font-size: 11px;
+}
+
+.courtCenterRank {
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.centerArtwork {
+  width: 24px;
+  height: 30px;
+  margin-left: 8px;
+  margin-top: 6px;
+}
+
+.landlordCornerMark {
+  position: absolute;
+  right: 1px;
+  bottom: 0;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: #f59e0b;
+  color: #1e293b;
 }
 
 .cardRed {
@@ -371,6 +521,10 @@
 
 .cardBlack {
   color: #0f172a;
+}
+
+.cardJokerBlack {
+  color: #312e81;
 }
 
 .comboPreviewBadge,

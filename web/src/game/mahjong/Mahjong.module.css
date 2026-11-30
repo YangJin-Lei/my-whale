@@ -175,101 +175,89 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
+  padding: 4px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+}
+
+.riverSeatTurn {
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.08);
 }
 
 .riverSeatLabel {
   font-size: 10px;
-  color: rgba(226, 232, 240, 0.72);
+  color: rgba(226, 232, 240, 0.78);
 }
 
 .riverTiles {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px;
-  min-height: 24px;
+  gap: 3px;
+  min-height: 28px;
 }
 
 .miniTile,
 .handTile {
+  position: relative;
   display: inline-flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(180deg, #fffdf9 0%, #f1ebd8 100%);
-  border-radius: 4px;
-  font-weight: 800;
-  line-height: 1.02;
+  background: linear-gradient(180deg, #fffef9 0%, #f5efe0 100%);
+  border-radius: 6px;
   user-select: none;
   box-shadow:
     inset 0 1px 0 #ffffff,
-    0 2px 0 #b8aa8b,
-    0 2px 4px rgba(0, 0, 0, 0.28);
-  border: 1px solid #d6cbb1;
+    0 3px 0 #1b6d49,
+    0 4px 0 #145337,
+    0 5px 8px rgba(0, 0, 0, 0.34);
+  border: 1px solid #d9cfb6;
 }
 
 .miniTile {
-  width: 21px;
-  height: 28px;
-  font-size: 10px;
+  width: 25px;
+  height: 34px;
+  padding: 2px;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 2px 0 #1b6d49,
+    0 3px 4px rgba(0, 0, 0, 0.28);
 }
 
 .miniTileLatest {
   border-color: #f59e0b;
   box-shadow:
     0 0 0 2px #fbbf24,
-    0 2px 0 #b8aa8b;
+    0 2px 0 #1b6d49;
+}
+
+.miniTileMatched {
+  border-color: #38bdf8;
+  background: linear-gradient(180deg, #eff8ff 0%, #dbeafe 100%);
+  box-shadow:
+    0 0 0 2px #38bdf8,
+    0 2px 0 #1b6d49;
 }
 
 .tileHiddenBack {
-  width: 21px;
-  height: 28px;
-  border-radius: 4px;
-  background: repeating-linear-gradient(45deg, #1d6b4a 0px, #1d6b4a 3px, #155138 3px, #155138 6px);
-  border: 1px solid rgba(255, 255, 255, 0.45);
+  width: 24px;
+  height: 32px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #1d704d 0%, #124b33 100%);
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  box-shadow: 0 2px 0 #0a2e1f;
 }
 
-.suitWan {
-  color: #c92a2a;
+.tileSvg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
-.suitTiao {
-  color: #167a3e;
-}
-
-.suitTong {
-  color: #1d4ed8;
-}
-
-.suitHonor {
-  color: #0f172a;
-}
-
-.suitRed {
-  color: #dc2626;
-}
-
-.suitGreen {
-  color: #15803d;
-}
-
-.suitBai {
-  color: #475569;
-}
-
-.tileMainChar {
-  font-size: 12px;
-}
-
-.tileSubChar {
-  font-size: 9px;
-}
-
-.miniTile .tileMainChar {
-  font-size: 10px;
-}
-
-.miniTile .tileSubChar {
-  font-size: 8px;
+.tileSvgMini {
+  width: 100%;
+  height: 100%;
 }
 
 .winBanner {
@@ -318,7 +306,17 @@
 .tingPreview {
   font-size: 11px;
   color: #fde68a;
-  background: rgba(15, 23, 42, 0.5);
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.remainPreview {
+  font-size: 11px;
+  color: #bae6fd;
+  background: rgba(15, 23, 42, 0.48);
+  border: 1px solid rgba(56, 189, 248, 0.4);
   padding: 2px 8px;
   border-radius: 999px;
 }
@@ -364,16 +362,18 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 3px;
-  padding: 6px 2px 2px;
+  gap: 4px;
+  padding: 10px 2px 4px;
 }
 
 .handTile {
-  width: 28px;
-  height: 41px;
-  padding: 2px 1px;
+  width: clamp(27px, 7vw, 37px);
+  height: clamp(40px, 10vw, 52px);
+  padding: 3px 2px;
   cursor: pointer;
-  transition: transform 0.12s ease;
+  transition:
+    transform 0.14s ease,
+    box-shadow 0.14s ease;
 
   &:disabled {
     cursor: default;
@@ -381,14 +381,41 @@
 }
 
 .handTileDrawn {
-  margin-left: 6px;
+  margin-left: 8px;
+  border-color: #f59e0b;
   box-shadow:
     0 0 0 1.5px #fbbf24,
-    0 2px 0 #b8aa8b;
+    0 3px 0 #1b6d49,
+    0 4px 0 #145337;
 }
 
 .handTileSelected {
-  transform: translateY(-8px);
+  transform: translateY(-10px);
   border-color: #4d6bfe;
-  box-shadow: 0 0 0 2px #4d6bfe;
+  box-shadow:
+    0 0 0 2px #60a5fa,
+    0 6px 12px rgba(0, 0, 0, 0.36);
+}
+
+.tileTingTag,
+.tileDrawnTag {
+  position: absolute;
+  top: -5px;
+  padding: 0 3px;
+  border-radius: 999px;
+  font-size: 8.5px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: #ffffff;
+  pointer-events: none;
+}
+
+.tileTingTag {
+  right: -3px;
+  background: #d97706;
+}
+
+.tileDrawnTag {
+  left: -3px;
+  background: #2563eb;
 }

@@ -97,6 +97,7 @@ export const drawGuessGame: GamePlugin<DrawGuessState, DrawGuessMove> = {
   },
   badge: { 'zh-CN': '识图 + HTML', 'en-US': 'Vision + HTML' },
   firstTurn: 'player',
+  hideThinkingTrace: true,
 
   createInitialState: createInitialDrawGuessState,
 

@@ -18,6 +18,7 @@ import type {
   TankDifficulty,
   TankEntity,
   TankInput,
+  TankLlmOrder,
   TankWorldState,
   WallSegment,
 } from './types.js'
@@ -317,7 +318,8 @@ export const findBestShotAngle = (
   world: TankWorldState,
   aiTank: TankEntity,
   playerTank: TankEntity,
-  difficulty: TankDifficulty
+  difficulty: TankDifficulty,
+  forceRicochet = false
 ): { angle: number; ray: Array<{ x: number; y: number }> } | null => {
   if (!playerTank.alive) {
     return null
@@ -336,7 +338,7 @@ export const findBestShotAngle = (
     return { angle: directAngle, ray: directRay }
   }
 
-  if (difficulty === 'normal') {
+  if (difficulty === 'normal' && !forceRicochet) {
     return null
   }
 
@@ -379,7 +381,8 @@ export class TankAiController {
 
   decide(
     world: TankWorldState,
-    difficulty: TankDifficulty
+    difficulty: TankDifficulty,
+    llmOrder?: TankLlmOrder | null
   ): { input: TankInput; debug: AiDebugInfo } {
     const ai = world.ai
     const player = world.player
@@ -390,10 +393,12 @@ export class TankAiController {
       }
     }
 
+    const tactic = llmOrder?.tactic ?? null
+    const aggression = llmOrder?.aggression ?? 0.6
     const horizon = difficulty === 'normal' ? 0.9 : 1.35
     const { threats, dangerGrid } = analyzeBulletThreats(world, ai, horizon)
     const threatPoints = threats.map((t) => ({ x: t.impactX, y: t.impactY }))
-    const shotPlan = findBestShotAngle(world, ai, player, difficulty)
+    const shotPlan = findBestShotAngle(world, ai, player, difficulty, tactic === 'ricochet')
     const activeOwnedBullets = world.bullets.filter((b) => b.owner === 'ai').length
     const canFire = ai.cooldown <= 0 && activeOwnedBullets < MAX_BULLETS_PER_TANK
 
@@ -420,19 +425,41 @@ export class TankAiController {
       }
     }
 
-    // 2) 确定 A* 追击目标：附近有强力道具且距玩家更近/顺路时优先捡取
+    // 2) 确定 A* 目标：优先遵从 LLM 战术（抢道具 / 伏击 / 包抄 / 强攻 / 拉扯）
     const aiCell = posToCell(ai.x, ai.y, world.cols, world.rows)
     const playerCell = posToCell(player.x, player.y, world.cols, world.rows)
     let goalCell = playerCell
     let pickingUp = false
 
-    for (const pu of world.powerUps) {
-      const dPu = Math.abs(pu.col - aiCell.col) + Math.abs(pu.row - aiCell.row)
-      const dPlayer = Math.abs(playerCell.col - aiCell.col) + Math.abs(playerCell.row - aiCell.row)
-      if (dPu <= 3 && dPu <= dPlayer) {
-        goalCell = { col: pu.col, row: pu.row }
-        pickingUp = true
-        break
+    if (tactic === 'pickup' && world.powerUps.length > 0) {
+      let bestDist = Infinity
+      for (const pu of world.powerUps) {
+        const dPu = Math.abs(pu.col - aiCell.col) + Math.abs(pu.row - aiCell.row)
+        if (dPu < bestDist) {
+          bestDist = dPu
+          goalCell = { col: pu.col, row: pu.row }
+          pickingUp = true
+        }
+      }
+    } else if (
+      (tactic === 'flank' || tactic === 'ambush') &&
+      llmOrder?.targetCell &&
+      llmOrder.targetCell.col >= 0 &&
+      llmOrder.targetCell.col < world.cols &&
+      llmOrder.targetCell.row >= 0 &&
+      llmOrder.targetCell.row < world.rows
+    ) {
+      goalCell = llmOrder.targetCell
+    } else {
+      for (const pu of world.powerUps) {
+        const dPu = Math.abs(pu.col - aiCell.col) + Math.abs(pu.row - aiCell.row)
+        const dPlayer =
+          Math.abs(playerCell.col - aiCell.col) + Math.abs(playerCell.row - aiCell.row)
+        if (dPu <= 3 && dPu <= dPlayer) {
+          goalCell = { col: pu.col, row: pu.row }
+          pickingUp = true
+          break
+        }
       }
     }
 
@@ -450,21 +477,30 @@ export class TankAiController {
 
     const pathPoints = this.cachedPath.map((c) => cellCenter(c.col, c.row, world.cellSize))
 
-    // 3) 若命中直射或跳弹窗口，对准并开火，同时轻微侧移拉开弹线
+    // 3) 若命中直射或跳弹窗口，对准并开火，并结合 LLM 战术走位
     if (shotPlan) {
       const angleDiff = Math.abs(normalizeAngle(shotPlan.angle - ai.angle))
-      const tolerance = difficulty === 'master' ? 0.14 : 0.22
+      const baseTol = difficulty === 'master' ? 0.14 : 0.22
+      const tolerance = baseTol + Math.max(0, aggression - 0.5) * 0.12
       const shouldShoot = canFire && angleDiff <= tolerance
       const distToPlayer = Math.hypot(player.x - ai.x, player.y - ai.y)
       let moveX = 0
       let moveY = 0
-      if (distToPlayer > 140 && pathPoints.length >= 2) {
+      if (tactic === 'kite' && distToPlayer < 175) {
+        const awayAngle = Math.atan2(ai.y - player.y, ai.x - player.x)
+        moveX = Math.cos(awayAngle) * 0.85
+        moveY = Math.sin(awayAngle) * 0.85
+      } else if (
+        ((tactic === 'rush' && distToPlayer > 75) || distToPlayer > 140) &&
+        pathPoints.length >= 2
+      ) {
         const nextPt = pathPoints[1]
         const dx = nextPt.x - ai.x
         const dy = nextPt.y - ai.y
         const len = Math.hypot(dx, dy) || 1
-        moveX = (dx / len) * 0.72
-        moveY = (dy / len) * 0.72
+        const speedScale = tactic === 'rush' ? 0.92 : 0.72
+        moveX = (dx / len) * speedScale
+        moveY = (dy / len) * speedScale
       } else {
         // 近战环绕微步走位
         const strafeAngle = shotPlan.angle + Math.PI / 2

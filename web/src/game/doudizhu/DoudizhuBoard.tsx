@@ -6,51 +6,15 @@ import { PetSprite, type PetMood } from '../../pet/PetSprite.js'
 import { useSettings } from '../../services/settings.js'
 import type { BoardComponentProps } from '../types.js'
 import styles from './Doudizhu.module.css'
-import {
-  canBeatCombo,
-  describeComboName,
-  detectCombo,
-  findBeatCandidates,
-  rankToLabel,
-} from './engine.js'
+import { canBeatCombo, describeComboName, detectCombo, findBeatCandidates } from './engine.js'
+import { PokerCardFace } from './PokerCard.js'
 import {
   type AiSeatId,
   resolveDoudizhuSeatOpponent,
   setDoudizhuSeatPet,
   useDoudizhuSeatStore,
 } from './seats.js'
-import type { Card, DoudizhuMove, DoudizhuSeatId, DoudizhuState } from './types.js'
-
-const renderMiniCardFace = (card: Card, size: 'xs' | 'sm' | 'lg' = 'lg') => {
-  const isRed = card.suit === 'H' || card.suit === 'D' || card.rank === 17
-  const suitSymbol =
-    card.suit === 'S'
-      ? '♠'
-      : card.suit === 'H'
-        ? '♥'
-        : card.suit === 'C'
-          ? '♣'
-          : card.suit === 'D'
-            ? '♦'
-            : ''
-  const isJoker = card.rank === 16 || card.rank === 17
-
-  return (
-    <span
-      className={clsx(
-        styles.cardContent,
-        size === 'xs' && styles.cardContentXs,
-        size === 'sm' && styles.cardContentSm,
-        isRed ? styles.cardRed : styles.cardBlack
-      )}
-    >
-      <span className={styles.cardRank}>
-        {isJoker ? (card.rank === 17 ? '大' : '小') : rankToLabel(card.rank)}
-      </span>
-      <span className={styles.cardSuit}>{isJoker ? '王' : suitSymbol}</span>
-    </span>
-  )
-}
+import type { DoudizhuMove, DoudizhuSeatId, DoudizhuState } from './types.js'
 
 export const DoudizhuBoard = ({
   state,
@@ -67,6 +31,7 @@ export const DoudizhuBoard = ({
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [hintIndex, setHintIndex] = useState(0)
   const [noBeatNotice, setNoBeatNotice] = useState(false)
+  const [sortByGroup, setSortByGroup] = useState(false)
   const [pickerSeat, setPickerSeat] = useState<AiSeatId | null>(null)
   const swipeSelectRef = useRef<{
     active: boolean
@@ -90,12 +55,50 @@ export const DoudizhuBoard = ({
     setNoBeatNotice(false)
   }, [playerHand, state.currentTurn])
 
+  const displayHand = useMemo(() => {
+    if (!sortByGroup) {
+      return playerHand
+    }
+    const counts = new Map<number, number>()
+    for (const c of playerHand) {
+      counts.set(c.rank, (counts.get(c.rank) ?? 0) + 1)
+    }
+    return [...playerHand].sort((a, b) => {
+      const aRocket =
+        a.rank >= 16 && counts.has(16) && counts.has(17) ? 5 : (counts.get(a.rank) ?? 1)
+      const bRocket =
+        b.rank >= 16 && counts.has(16) && counts.has(17) ? 5 : (counts.get(b.rank) ?? 1)
+      if (bRocket !== aRocket) {
+        return bRocket - aRocket
+      }
+      if (b.rank !== a.rank) {
+        return b.rank - a.rank
+      }
+      return a.id.localeCompare(b.id)
+    })
+  }, [playerHand, sortByGroup])
+
   const selectedCards = useMemo(() => {
     const pickedSet = new Set(selectedIds)
     return playerHand.filter((c) => pickedSet.has(c.id))
   }, [playerHand, selectedIds])
 
   const selectedCombo = useMemo(() => detectCombo(selectedCards), [selectedCards])
+  const hasBeatingPlay = useMemo(() => {
+    if (!isPlayerTurn || state.phase !== 'playing' || isLeading || !state.tablePlay) {
+      return true
+    }
+    return findBeatCandidates(playerHand, state.tablePlay.combo).length > 0
+  }, [isLeading, isPlayerTurn, playerHand, state.phase, state.tablePlay])
+
+  const tableMultiplier = useMemo(() => {
+    const base = Math.max(1, state.highestBid)
+    const bombCount = state.recentHistory.filter(
+      (h) => h.comboKind === 'bomb' || h.comboKind === 'rocket'
+    ).length
+    return base * 2 ** bombCount
+  }, [state.highestBid, state.recentHistory])
+
   const canSubmitPlay = useMemo(() => {
     if (!isPlayerTurn || state.phase !== 'playing' || !selectedCombo) {
       return false
@@ -208,6 +211,17 @@ export const DoudizhuBoard = ({
               <span className={clsx(styles.countPill, isLow && styles.countAlert)}>
                 {locale === 'zh-CN' ? `余 ${count} 张` : `${count} left`}
               </span>
+              {isLow ? (
+                <span className={styles.alertTag}>
+                  {count === 1
+                    ? locale === 'zh-CN'
+                      ? '报单!'
+                      : '1!'
+                    : locale === 'zh-CN'
+                      ? '报双!'
+                      : '2!'}
+                </span>
+              ) : null}
               {activeTurn && typeof turnSecondsLeft === 'number' ? (
                 <span
                   className={clsx(
@@ -244,12 +258,24 @@ export const DoudizhuBoard = ({
 
         <div className={styles.seatPlayedZone}>
           {display.cards.length > 0 ? (
-            <div className={styles.playedCardsRow}>
-              {display.cards.map((card) => (
-                <div key={card.id} className={styles.miniCard}>
-                  {renderMiniCardFace(card, 'sm')}
-                </div>
-              ))}
+            <div className={styles.playedWrap}>
+              {(() => {
+                const combo = detectCombo(display.cards)
+                const isBoom = combo?.kind === 'bomb' || combo?.kind === 'rocket'
+                return combo && isBoom ? (
+                  <span className={styles.boomBadge}>{describeComboName(combo.kind, locale)}</span>
+                ) : null
+              })()}
+              <div className={styles.playedCardsRow}>
+                {display.cards.map((card, cIdx) => (
+                  <div
+                    key={card.id}
+                    className={clsx(styles.miniCard, cIdx > 0 && styles.miniCardOverlap)}
+                  >
+                    <PokerCardFace card={card} size="sm" />
+                  </div>
+                ))}
+              </div>
             </div>
           ) : display.pass ? (
             <span className={styles.passPill}>
@@ -273,7 +299,7 @@ export const DoudizhuBoard = ({
   return (
     <div className={styles.stage}>
       <div className={styles.tableFelt}>
-        {/* 顶部公共信息条：3张底牌 + 算牌次数配额 */}
+        {/* 顶部公共信息条：3张底牌 + 倍数 + 算牌次数配额 */}
         <div className={styles.topInfoBar}>
           <div className={styles.bottomCardsGroup}>
             <span className={styles.topLabel}>{t('doudizhuBottomCards')}</span>
@@ -281,13 +307,16 @@ export const DoudizhuBoard = ({
               {state.bottomCards.map((card) =>
                 state.landlordSeat ? (
                   <div key={card.id} className={styles.xsCard}>
-                    {renderMiniCardFace(card, 'xs')}
+                    <PokerCardFace card={card} size="xs" />
                   </div>
                 ) : (
                   <div key={card.id} className={styles.xsCardBack} />
                 )
               )}
             </div>
+            <span className={styles.multiplierPill}>
+              {locale === 'zh-CN' ? `${tableMultiplier}倍` : `x${tableMultiplier}`}
+            </span>
           </div>
           <div className={styles.budgetBadge}>
             {t('doudizhuCountBudget', { left: state.cardCountBudgetLeft })}
@@ -303,12 +332,24 @@ export const DoudizhuBoard = ({
         {/* 玩家最近桌面出牌状态 */}
         <div className={styles.playerTableArea}>
           {playerDisplay.cards.length > 0 ? (
-            <div className={styles.playedCardsRow}>
-              {playerDisplay.cards.map((card) => (
-                <div key={card.id} className={styles.miniCard}>
-                  {renderMiniCardFace(card, 'sm')}
-                </div>
-              ))}
+            <div className={styles.playedWrap}>
+              {(() => {
+                const combo = detectCombo(playerDisplay.cards)
+                const isBoom = combo?.kind === 'bomb' || combo?.kind === 'rocket'
+                return combo && isBoom ? (
+                  <span className={styles.boomBadge}>{describeComboName(combo.kind, locale)}</span>
+                ) : null
+              })()}
+              <div className={styles.playedCardsRow}>
+                {playerDisplay.cards.map((card, cIdx) => (
+                  <div
+                    key={card.id}
+                    className={clsx(styles.miniCard, cIdx > 0 && styles.miniCardOverlap)}
+                  >
+                    <PokerCardFace card={card} size="sm" />
+                  </div>
+                ))}
+              </div>
             </div>
           ) : playerDisplay.pass ? (
             <span className={styles.passPill}>
@@ -349,9 +390,22 @@ export const DoudizhuBoard = ({
               <span className={styles.comboPreviewBadge}>
                 {describeComboName(selectedCombo.kind, locale)}
               </span>
-            ) : noBeatNotice ? (
+            ) : noBeatNotice || !hasBeatingPlay ? (
               <span className={styles.noBeatBadge}>{t('doudizhuNoBeatHint')}</span>
             ) : null}
+            <button
+              type="button"
+              className={styles.sortToggleBtn}
+              onClick={() => setSortByGroup((prev) => !prev)}
+            >
+              {sortByGroup
+                ? locale === 'zh-CN'
+                  ? '按牌型'
+                  : 'Grouped'
+                : locale === 'zh-CN'
+                  ? '按点数'
+                  : 'By Rank'}
+            </button>
           </div>
 
           {state.phase !== 'finished' ? (
@@ -403,7 +457,7 @@ export const DoudizhuBoard = ({
                   ) : null}
                   <button
                     type="button"
-                    className={styles.actionBtn}
+                    className={clsx(styles.actionBtn, !hasBeatingPlay && styles.actionPassSuggest)}
                     disabled={!isPlayerTurn || isLeading}
                     onClick={() => onPlayerMove({ type: 'pass' })}
                   >
@@ -444,7 +498,7 @@ export const DoudizhuBoard = ({
               swipeSelectRef.current.active = false
             }}
           >
-            {playerHand.map((card, index) => {
+            {displayHand.map((card, index) => {
               const selected = selectedIds.includes(card.id)
               return (
                 <button
@@ -470,7 +524,11 @@ export const DoudizhuBoard = ({
                     setCardSelection(card.id, nextMode === 'select')
                   }}
                 >
-                  {renderMiniCardFace(card, 'lg')}
+                  <PokerCardFace
+                    card={card}
+                    size="lg"
+                    landlordMark={state.landlordSeat === 'player' && index === 0}
+                  />
                 </button>
               )
             })}

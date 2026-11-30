@@ -4,7 +4,7 @@ import { useIsMobile } from '../../app/viewport.js'
 import { useTranslate } from '../../i18n/index.js'
 import { useSettings } from '../../services/settings.js'
 import { resolveCurrentOpponent } from '../opponents.js'
-import { updateGameFeedback } from '../store.js'
+import { updateGameFeedback, useGameStore } from '../store.js'
 import type { BoardComponentProps } from '../types.js'
 import { TankAiController } from './ai.js'
 import {
@@ -16,6 +16,11 @@ import {
   WORLD_H,
   WORLD_W,
 } from './engine.js'
+import {
+  formatTankTacticLabel,
+  requestTankLlmOrder,
+  type TankLlmTriggerReason,
+} from './llmCommander.js'
 import styles from './Tank.module.css'
 import type {
   AiDebugInfo,
@@ -23,6 +28,7 @@ import type {
   TankDifficulty,
   TankEntity,
   TankInput,
+  TankLlmOrder,
   TankMatchState,
   TankWorldState,
 } from './types.js'
@@ -227,6 +233,8 @@ export const TankBoard = ({
   const [joyKnob, setJoyKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 })
   const [ammoLeft, setAmmoLeft] = useState(MAX_BULLETS_PER_TANK)
   const [touchCapable, setTouchCapable] = useState(false)
+  const [llmOrder, setLlmOrder] = useState<TankLlmOrder | null>(null)
+  const [llmBusy, setLlmBusy] = useState(false)
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const worldRef = useRef<TankWorldState>(createInitialTankWorld())
@@ -237,6 +245,11 @@ export const TankBoard = ({
   showDebugRef.current = showAiDebug
   const onMoveRef = useRef(onPlayerMove)
   onMoveRef.current = onPlayerMove
+  const llmOrderRef = useRef<TankLlmOrder | null>(null)
+  const llmAbortRef = useRef<AbortController | null>(null)
+  const llmInFlightRef = useRef(false)
+  const lastLlmTriggerAtRef = useRef(0)
+  const lastPowerUpCountRef = useRef(0)
 
   const keysRef = useRef<Set<string>>(new Set())
   const joyVecRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
@@ -246,23 +259,89 @@ export const TankBoard = ({
   const roundPauseRef = useRef<{ winner: 'player' | 'ai' | 'draw'; leftSec: number } | null>(null)
   const prevSessionTokenRef = useRef(state.sessionToken)
 
+  const triggerLlmCommand = (
+    reason: TankLlmTriggerReason,
+    roundOutcome?: 'player' | 'ai' | 'draw'
+  ) => {
+    if (reason !== 'round_start' && reason !== 'round_end' && reason !== 'manual') {
+      if (llmInFlightRef.current || Date.now() - lastLlmTriggerAtRef.current < 3200) {
+        return
+      }
+    }
+    if (llmAbortRef.current) {
+      llmAbortRef.current.abort()
+    }
+    const ctrl = new AbortController()
+    llmAbortRef.current = ctrl
+    llmInFlightRef.current = true
+    lastLlmTriggerAtRef.current = Date.now()
+    setLlmBusy(true)
+
+    const thinking = useGameStore.getState().thinkingMode
+    void requestTankLlmOrder({
+      world: worldRef.current,
+      match: stateRef.current,
+      opponent,
+      triggerReason: reason,
+      roundOutcome,
+      signal: ctrl.signal,
+      thinking,
+      locale,
+      onThinkingUpdate: (snippet) => {
+        if (!ctrl.signal.aborted) {
+          updateGameFeedback({ thoughtText: snippet })
+        }
+      },
+    })
+      .then((order) => {
+        if (ctrl.signal.aborted || !order) {
+          return
+        }
+        llmOrderRef.current = order
+        setLlmOrder(order)
+        updateGameFeedback({
+          bubbleText: order.speech,
+          thoughtText: order.thoughtSummary,
+          speechToSpeak: order.speech,
+        })
+      })
+      .finally(() => {
+        if (llmAbortRef.current === ctrl) {
+          llmAbortRef.current = null
+        }
+        llmInFlightRef.current = false
+        setLlmBusy(false)
+      })
+  }
+  const triggerLlmRef = useRef(triggerLlmCommand)
+  triggerLlmRef.current = triggerLlmCommand
+
   useEffect(() => {
     const hasTouch =
       typeof window !== 'undefined' &&
       ('ontouchstart' in window || (navigator.maxTouchPoints ?? 0) > 0)
     setTouchCapable(hasTouch)
+    return () => {
+      llmAbortRef.current?.abort()
+    }
   }, [])
 
-  // 点重开/再来一局时重置新迷宫
+  // 点重开/再来一局时重置新迷宫，并触发首轮 LLM 战术规划
   useEffect(() => {
     if (state.sessionToken !== prevSessionTokenRef.current) {
       prevSessionTokenRef.current = state.sessionToken
       worldRef.current = createInitialTankWorld()
       aiControllerRef.current.reset()
       roundPauseRef.current = null
+      llmOrderRef.current = null
+      lastPowerUpCountRef.current = 0
+      setLlmOrder(null)
       setRoundBanner(null)
     }
-  }, [state.sessionToken])
+    if (state.status === 'playing' && !llmOrderRef.current && !llmInFlightRef.current) {
+      triggerLlmRef.current('round_start')
+    }
+  }, [state.sessionToken, state.status])
 
   // 键盘事件（WASD / 方向键移动，空格/J/K 开火）
   useEffect(() => {
@@ -391,6 +470,7 @@ export const TankBoard = ({
             if (finishedStatus === 'playing') {
               worldRef.current = createInitialTankWorld()
               aiControllerRef.current.reset()
+              lastPowerUpCountRef.current = 0
             }
             onMoveRef.current({
               ...match,
@@ -404,12 +484,31 @@ export const TankBoard = ({
               bubbleText: note,
               speechToSpeak: w === 'player' ? '漂亮！这一炮防不住。' : '哈哈，算准反弹角度了吧！',
             })
+            if (finishedStatus === 'playing') {
+              triggerLlmRef.current('round_start')
+            } else {
+              triggerLlmRef.current('round_end', w)
+            }
           }
         } else {
           const playerInput = readPlayerInput()
-          const aiDecision = aiControllerRef.current.decide(world, match.difficulty)
+          const aiDecision = aiControllerRef.current.decide(
+            world,
+            match.difficulty,
+            llmOrderRef.current
+          )
           lastDebugInfo = aiDecision.debug
           const outcome = stepTankWorld(world, playerInput, aiDecision.input, match.controlMode, dt)
+          if (world.powerUps.length > lastPowerUpCountRef.current) {
+            lastPowerUpCountRef.current = world.powerUps.length
+            triggerLlmRef.current('powerup_spawned')
+          } else {
+            lastPowerUpCountRef.current = world.powerUps.length
+            const ageMs = llmOrderRef.current ? Date.now() - llmOrderRef.current.issuedAt : Infinity
+            if (world.elapsed >= 1.5 && ageMs >= 5200) {
+              triggerLlmRef.current('tactical_replan')
+            }
+          }
           if (outcome) {
             roundPauseRef.current = { winner: outcome, leftSec: ROUND_TRANSITION_SEC }
             setRoundBanner(
@@ -469,7 +568,9 @@ export const TankBoard = ({
     worldRef.current = createInitialTankWorld()
     aiControllerRef.current.reset()
     roundPauseRef.current = null
+    lastPowerUpCountRef.current = 0
     setRoundBanner(null)
+    triggerLlmCommand('round_start')
   }
 
   const updateJoystickFromPointer = (clientX: number, clientY: number) => {
@@ -514,6 +615,25 @@ export const TankBoard = ({
         </div>
 
         <div className={styles.controlsBar}>
+          <span className={clsx(styles.tacticPill, llmBusy && styles.tacticPillBusy)}>
+            {llmBusy
+              ? locale === 'zh-CN'
+                ? 'LLM 指挥中…'
+                : 'LLM…'
+              : llmOrder
+                ? `LLM · ${formatTankTacticLabel(llmOrder.tactic, locale)}`
+                : locale === 'zh-CN'
+                  ? 'LLM 待命'
+                  : 'LLM Ready'}
+          </span>
+          <button
+            type="button"
+            className={styles.chipBtn}
+            disabled={llmBusy || state.status !== 'playing'}
+            onClick={() => triggerLlmCommand('manual')}
+          >
+            {locale === 'zh-CN' ? '重策' : 'Tactic'}
+          </button>
           {difficulties.map((d) => (
             <button
               key={d.id}

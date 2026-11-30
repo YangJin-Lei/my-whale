@@ -57,6 +57,7 @@ export const doudizhuGame: GamePlugin<DoudizhuState, DoudizhuMove> = {
   badge: { 'zh-CN': '三人博弈', 'en-US': '3-Player' },
   firstTurn: 'player',
   hideGenericOpponentHeader: true,
+  hideThinkingTrace: true,
   turnTimeoutSec: 60,
 
   createInitialState: () => createInitialDoudizhuState('player'),

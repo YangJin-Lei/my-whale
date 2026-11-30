@@ -37,8 +37,14 @@
   margin-left: 113px;
 }
 
-.gameBtn {
+.headerActions {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gameBtn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
