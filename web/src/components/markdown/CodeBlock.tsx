@@ -10,39 +10,42 @@ import { IconCheckOutline16, IconCopyOutline16 } from '../base/icons.js'
 import { showToast } from '../base/toastState.js'
 import { copyText } from '../../utils/clipboard.js'
 import { MermaidDiagram } from './MermaidDiagram.js'
+import { OfficeArtifactCard } from './OfficeArtifactCard.js'
 import styles from './CodeBlock.module.css'
 
 /** 代码块标题栏：左侧语言名，右侧复制 */
 const CodeInfoRow = ({
   code,
   infostring,
-  showDiagram,
-  onToggleDiagram,
+  showRichView,
+  cardLabel,
+  onToggleRichView,
 }: {
   code: string
   infostring: string
-  showDiagram: boolean
-  onToggleDiagram?: () => void
+  showRichView: boolean
+  cardLabel?: string
+  onToggleRichView?: () => void
 }) => {
   const t = useTranslate()
   const [copied, setCopied] = useState(false)
   return (
     <div className={styles.container}>
-      {onToggleDiagram ? (
+      {onToggleRichView ? (
         <div className="md-code-block-switch" aria-label={t('mermaidSwitchLabel')}>
           <button
             type="button"
             className={styles.button}
-            aria-pressed={showDiagram}
-            onClick={() => !showDiagram && onToggleDiagram()}
+            aria-pressed={showRichView}
+            onClick={() => !showRichView && onToggleRichView()}
           >
-            {t('mermaidDiagram')}
+            {cardLabel ?? t('mermaidDiagram')}
           </button>
           <button
             type="button"
             className={styles.button}
-            aria-pressed={!showDiagram}
-            onClick={() => showDiagram && onToggleDiagram()}
+            aria-pressed={!showRichView}
+            onClick={() => showRichView && onToggleRichView()}
           >
             {t('mermaidCode')}
           </button>
@@ -79,11 +82,18 @@ export const CodeBlock = memo(function CodeBlock({
   infostring: string
   loading?: boolean
 }) {
-  const isMermaid = infostring.toLowerCase() === 'mermaid'
-  const [showDiagram, setShowDiagram] = useState(true)
+  const t = useTranslate()
+  const langLower = infostring.toLowerCase()
+  const isMermaid = langLower === 'mermaid'
+  const officeKind: 'pptx' | 'word' | null =
+    langLower === 'pptx-deck' ? 'pptx' : langLower === 'word-doc' ? 'word' : null
+  const hasRichView = isMermaid || officeKind !== null
+  const [showRichView, setShowRichView] = useState(true)
   // 语言包注册在全局 Prism 上，每次渲染直接判断；加载完成后触发一次重渲染
   const rerender = useReducer((n: number) => n + 1, 0)[1]
-  const lang = getHighlightLang(infostring)
+  const effectiveInfo =
+    officeKind === 'pptx' ? 'json' : officeKind === 'word' ? 'markdown' : infostring
+  const lang = getHighlightLang(effectiveInfo)
   const loaded = lang !== null && isHighlightLoaded(lang)
   useEffect(() => {
     if (lang === null || loaded) {
@@ -109,12 +119,15 @@ export const CodeBlock = memo(function CodeBlock({
         <CodeInfoRow
           code={code}
           infostring={infostring}
-          showDiagram={showDiagram}
-          onToggleDiagram={isMermaid ? () => setShowDiagram((show) => !show) : undefined}
+          showRichView={showRichView}
+          cardLabel={officeKind !== null ? t('officeCardPreview') : undefined}
+          onToggleRichView={hasRichView ? () => setShowRichView((show) => !show) : undefined}
         />
       </div>
-      {isMermaid && showDiagram ? (
+      {isMermaid && showRichView ? (
         <MermaidDiagram code={code} loading={loading} />
+      ) : officeKind !== null && showRichView ? (
+        <OfficeArtifactCard kind={officeKind} code={code} loading={loading} />
       ) : (
         <pre dangerouslySetInnerHTML={{ __html: renderedHtml }}></pre>
       )}

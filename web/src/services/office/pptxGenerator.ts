@@ -5,10 +5,14 @@ import type { PhrasingContent, RootContent } from 'mdast'
 import {
   SLIDE_THEMES,
   type SlideCard,
+  type SlideCardStyle,
+  type SlideCustomBlock,
+  type SlideCustomBlockKind,
   type SlideDeck,
   type SlideItem,
   type SlideLayout,
   type SlideMetric,
+  type SlideStyleOverride,
   type SlideTable,
   type SlideThemeId,
   type SlideThemePalette,
@@ -20,6 +24,81 @@ const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.
 const SLIDE_W = 12_192_000
 const SLIDE_H = 6_858_000
 const FONT_NAME = 'Microsoft YaHei'
+
+export const normalizeHexColor = (raw: unknown): string | undefined => {
+  if (typeof raw !== 'string') {
+    return undefined
+  }
+  const clean = raw.trim().replace(/^#/, '').toUpperCase()
+  return /^[0-9A-F]{6}$/.test(clean) ? clean : undefined
+}
+
+export const resolveSlidePalette = (
+  deckTheme: SlideThemeId,
+  style?: SlideStyleOverride
+): SlideThemePalette => {
+  const base = SLIDE_THEMES[deckTheme] ?? SLIDE_THEMES.ocean_pro
+  if (!style) {
+    return base
+  }
+  const bg = normalizeHexColor(style.bgColor)
+  const surface = normalizeHexColor(style.surfaceColor)
+  const primary = normalizeHexColor(style.primaryColor)
+  const accent = normalizeHexColor(style.accentColor)
+  const text = normalizeHexColor(style.textColor)
+  const muted = normalizeHexColor(style.mutedColor)
+  const border = normalizeHexColor(style.borderColor)
+  return {
+    ...base,
+    bg: bg ?? base.bg,
+    coverBg: bg ?? base.coverBg,
+    surface: surface ?? base.surface,
+    primary: primary ?? base.primary,
+    accent: accent ?? base.accent,
+    text: text ?? base.text,
+    coverText: text ?? base.coverText,
+    muted: muted ?? base.muted,
+    coverMuted: muted ?? base.coverMuted,
+    border: border ?? base.border,
+  }
+}
+
+const mapAlign = (align?: SlideStyleOverride['align']): 'l' | 'ctr' | 'r' => {
+  if (align === 'center') {
+    return 'ctr'
+  }
+  if (align === 'right') {
+    return 'r'
+  }
+  return 'l'
+}
+
+const titleScaleFactor = (scale?: SlideStyleOverride['titleScale']): number => {
+  if (scale === 'sm') {
+    return 0.85
+  }
+  if (scale === 'lg') {
+    return 1.22
+  }
+  return 1
+}
+
+const cardAppearance = (
+  cardStyle: SlideCardStyle | undefined,
+  palette: SlideThemePalette
+): { fillHex?: string; lineHex?: string } => {
+  switch (cardStyle) {
+    case 'outlined':
+      return { lineHex: palette.primary }
+    case 'soft':
+      return { fillHex: palette.surfaceAlt }
+    case 'minimal':
+      return {}
+    case 'solid':
+    default:
+      return { fillHex: palette.surface, lineHex: palette.border }
+  }
+}
 
 type ParagraphSpec = {
   text: string
@@ -265,30 +344,37 @@ const renderChromeHeader = (
   counter: ShapeCounter
 ): string[] => {
   const shapes: string[] = []
+  const align = mapAlign(slide.style?.align)
+  const scale = titleScaleFactor(slide.style?.titleScale)
+  const showHeaderBar = slide.style?.showHeaderBar !== false
+  const showFooter = slide.style?.showFooter !== false
+
   // 顶部细色条
-  shapes.push(
-    buildShape({
-      id: takeId(counter),
-      name: 'TopAccent',
-      x: 0,
-      y: 0,
-      w: SLIDE_W,
-      h: 72_000,
-      fillHex: palette.primary,
-      padX: 0,
-      padY: 0,
-    })
-  )
+  if (showHeaderBar) {
+    shapes.push(
+      buildShape({
+        id: takeId(counter),
+        name: 'TopAccent',
+        x: 0,
+        y: 0,
+        w: SLIDE_W,
+        h: 72_000,
+        fillHex: palette.primary,
+        padX: 0,
+        padY: 0,
+      })
+    )
+  }
 
   const badgeText = slide.sectionLabel?.trim() || deckTitle
-  if (badgeText) {
+  if (badgeText && showHeaderBar) {
     shapes.push(
       buildShape({
         id: takeId(counter),
         name: 'SectionLabel',
         x: 680_000,
         y: 260_000,
-        w: 6_400_000,
+        w: 10_800_000,
         h: 320_000,
         paragraphs: [
           {
@@ -296,6 +382,7 @@ const renderChromeHeader = (
             bold: true,
             fontSizePt: 11,
             colorHex: palette.primary,
+            align,
             spaceAfterPt: 0,
           },
         ],
@@ -306,7 +393,8 @@ const renderChromeHeader = (
   }
 
   // 主标题
-  const titleFontPt = slide.title.length > 26 ? 24 : 28
+  const baseTitlePt = slide.title.length > 26 ? 24 : 28
+  const titleFontPt = Math.round(baseTitlePt * scale)
   shapes.push(
     buildShape({
       id: takeId(counter),
@@ -321,6 +409,7 @@ const renderChromeHeader = (
           bold: true,
           fontSizePt: titleFontPt,
           colorHex: palette.text,
+          align,
           spaceAfterPt: 0,
         },
       ],
@@ -344,6 +433,7 @@ const renderChromeHeader = (
             text: slide.subtitle.trim(),
             fontSizePt: 14,
             colorHex: palette.muted,
+            align,
             spaceAfterPt: 0,
           },
         ],
@@ -354,63 +444,67 @@ const renderChromeHeader = (
   }
 
   // 分割线
-  shapes.push(
-    buildShape({
-      id: takeId(counter),
-      name: 'HeaderRule',
-      x: 680_000,
-      y: slide.subtitle?.trim() ? 1_610_000 : 1_300_000,
-      w: 10_832_000,
-      h: 18_000,
-      fillHex: palette.border,
-      padX: 0,
-      padY: 0,
-    })
-  )
+  if (showHeaderBar) {
+    shapes.push(
+      buildShape({
+        id: takeId(counter),
+        name: 'HeaderRule',
+        x: 680_000,
+        y: slide.subtitle?.trim() ? 1_610_000 : 1_300_000,
+        w: 10_832_000,
+        h: 18_000,
+        fillHex: palette.border,
+        padX: 0,
+        padY: 0,
+      })
+    )
+  }
 
   // 页脚
-  shapes.push(
-    buildShape({
-      id: takeId(counter),
-      name: 'FooterTitle',
-      x: 680_000,
-      y: 6_360_000,
-      w: 8_000_000,
-      h: 320_000,
-      paragraphs: [
-        {
-          text: deckTitle,
-          fontSizePt: 10,
-          colorHex: palette.muted,
-          spaceAfterPt: 0,
-        },
-      ],
-      padX: 0,
-      padY: 0,
-    })
-  )
-  shapes.push(
-    buildShape({
-      id: takeId(counter),
-      name: 'FooterPageNum',
-      x: 10_200_000,
-      y: 6_360_000,
-      w: 1_312_000,
-      h: 320_000,
-      paragraphs: [
-        {
-          text: `${slideIdx + 1} / ${totalSlides}`,
-          bold: true,
-          fontSizePt: 10,
-          colorHex: palette.muted,
-          align: 'r',
-          spaceAfterPt: 0,
-        },
-      ],
-      padX: 0,
-      padY: 0,
-    })
-  )
+  if (showFooter) {
+    shapes.push(
+      buildShape({
+        id: takeId(counter),
+        name: 'FooterTitle',
+        x: 680_000,
+        y: 6_360_000,
+        w: 8_000_000,
+        h: 320_000,
+        paragraphs: [
+          {
+            text: deckTitle,
+            fontSizePt: 10,
+            colorHex: palette.muted,
+            spaceAfterPt: 0,
+          },
+        ],
+        padX: 0,
+        padY: 0,
+      })
+    )
+    shapes.push(
+      buildShape({
+        id: takeId(counter),
+        name: 'FooterPageNum',
+        x: 10_200_000,
+        y: 6_360_000,
+        w: 1_312_000,
+        h: 320_000,
+        paragraphs: [
+          {
+            text: `${slideIdx + 1} / ${totalSlides}`,
+            bold: true,
+            fontSizePt: 10,
+            colorHex: palette.muted,
+            align: 'r',
+            spaceAfterPt: 0,
+          },
+        ],
+        padX: 0,
+        padY: 0,
+      })
+    )
+  }
 
   return shapes
 }
@@ -475,7 +569,10 @@ const renderCoverSlide = (
     )
   }
 
-  const titlePt = slide.title.length > 22 ? 34 : 42
+  const coverAlign = mapAlign(slide.style?.align)
+  const titlePt = Math.round(
+    (slide.title.length > 22 ? 34 : 42) * titleScaleFactor(slide.style?.titleScale)
+  )
   shapes.push(
     buildShape({
       id: takeId(counter),
@@ -490,6 +587,7 @@ const renderCoverSlide = (
           bold: true,
           fontSizePt: titlePt,
           colorHex: palette.coverText,
+          align: coverAlign,
           lineSpacingPct: 120,
           spaceAfterPt: 0,
         },
@@ -664,10 +762,16 @@ const renderSlideShapes = (
   const contentTop = slide.subtitle?.trim() ? 1_780_000 : 1_480_000
   const contentH = 6_160_000 - contentTop
 
+  const boxStyle = cardAppearance(slide.style?.cardStyle, palette)
   switch (slide.layout) {
     case 'agenda': {
       const items = (slide.bullets ?? []).slice(0, 6)
-      const cols = items.length > 3 ? 2 : 1
+      const cols =
+        slide.style?.columnsCount === 1 || slide.style?.columnsCount === 2
+          ? slide.style.columnsCount
+          : items.length > 3
+            ? 2
+            : 1
       const colW = cols === 2 ? 5_260_000 : 10_832_000
       const gapX = 312_000
       const rows = Math.ceil(items.length / cols)
@@ -689,8 +793,8 @@ const renderSlideShapes = (
             w: colW,
             h: rowH,
             geom: 'roundRect',
-            fillHex: palette.surface,
-            lineHex: palette.border,
+            fillHex: boxStyle.fillHex,
+            lineHex: boxStyle.lineHex,
           })
         )
         shapes.push(
@@ -832,7 +936,9 @@ const renderSlideShapes = (
                 : { title: `要点 ${i + 1}`, body: b }
             })
       ).slice(0, 6)
-      const cols = cards.length <= 2 ? cards.length || 1 : cards.length === 4 ? 2 : 3
+      const cols =
+        slide.style?.columnsCount ??
+        (cards.length <= 2 ? cards.length || 1 : cards.length === 4 ? 2 : 3)
       const rows = Math.ceil(cards.length / cols)
       const gapX = 240_000
       const gapY = 220_000
@@ -853,8 +959,8 @@ const renderSlideShapes = (
             w: cardW,
             h: cardH,
             geom: 'roundRect',
-            fillHex: palette.surface,
-            lineHex: palette.border,
+            fillHex: boxStyle.fillHex,
+            lineHex: boxStyle.lineHex,
           })
         )
         shapes.push(
@@ -1181,6 +1287,116 @@ const renderSlideShapes = (
       break
     }
 
+    case 'custom': {
+      const blocks = slide.blocks ?? []
+      const areaX = 680_000
+      const areaW = 10_832_000
+      blocks.forEach((blk, idx) => {
+        const bx = areaX + Math.round((blk.x / 100) * areaW)
+        const by = contentTop + Math.round((blk.y / 100) * contentH)
+        const bw = Math.max(600_000, Math.round((blk.w / 100) * areaW))
+        const bh = Math.max(400_000, Math.round((blk.h / 100) * contentH))
+        const blkBg =
+          blk.bgColor ?? (blk.kind === 'callout' ? palette.surfaceAlt : boxStyle.fillHex)
+        const blkAccent = blk.accentColor ?? palette.primary
+        const blkText = blk.textColor ?? palette.text
+        const blkAlign = mapAlign(blk.align ?? slide.style?.align)
+        const paras: ParagraphSpec[] = []
+
+        if (blk.kind === 'stat') {
+          if (blk.value) {
+            paras.push({
+              text: blk.value,
+              bold: true,
+              fontSizePt: 28,
+              colorHex: blkAccent,
+              align: blk.align ? blkAlign : 'ctr',
+              spaceAfterPt: 6,
+            })
+          }
+          if (blk.title) {
+            paras.push({
+              text: blk.title,
+              bold: true,
+              fontSizePt: 15,
+              colorHex: blkText,
+              align: blk.align ? blkAlign : 'ctr',
+              spaceAfterPt: 4,
+            })
+          }
+          if (blk.body) {
+            paras.push({
+              text: blk.body,
+              fontSizePt: 12,
+              colorHex: palette.muted,
+              align: blk.align ? blkAlign : 'ctr',
+              spaceAfterPt: 0,
+            })
+          }
+        } else {
+          if (blk.title) {
+            paras.push({
+              text: blk.title,
+              bold: true,
+              fontSizePt: 16,
+              colorHex: blkAccent,
+              align: blkAlign,
+              spaceAfterPt: 6,
+            })
+          }
+          if (blk.body) {
+            paras.push({
+              text: blk.body,
+              fontSizePt: 13.5,
+              colorHex: blkText,
+              align: blkAlign,
+              lineSpacingPct: 125,
+              spaceAfterPt: blk.items?.length ? 6 : 0,
+            })
+          }
+          if (blk.items && blk.items.length > 0) {
+            for (const line of blk.items) {
+              paras.push({
+                text: line,
+                bulletPrefix: '▸ ',
+                fontSizePt: 13,
+                colorHex: blkText,
+                align: blkAlign,
+                highlightPrefixBold: true,
+                lineSpacingPct: 125,
+                spaceAfterPt: 5,
+              })
+            }
+          }
+        }
+
+        shapes.push(
+          buildShape({
+            id: takeId(counter),
+            name: `CustomBlock${idx + 1}`,
+            x: bx,
+            y: by,
+            w: bw,
+            h: bh,
+            geom: blk.kind === 'text' ? 'rect' : 'roundRect',
+            fillHex: blk.kind === 'text' ? undefined : blkBg,
+            lineHex:
+              blk.kind === 'text'
+                ? undefined
+                : blk.kind === 'callout'
+                  ? blkAccent
+                  : boxStyle.lineHex,
+            linePt: blk.kind === 'callout' ? 1.75 : 1,
+            paragraphs: paras,
+            anchor: blk.kind === 'stat' ? 'ctr' : 't',
+            padX: 140_000,
+            padY: 110_000,
+          })
+        )
+      })
+      break
+    }
+
     case 'bullets':
     default: {
       const bullets = (slide.bullets ?? []).slice(0, 7)
@@ -1193,8 +1409,8 @@ const renderSlideShapes = (
           w: 10_832_000,
           h: contentH - 100_000,
           geom: 'roundRect',
-          fillHex: palette.surface,
-          lineHex: palette.border,
+          fillHex: boxStyle.fillHex,
+          lineHex: boxStyle.lineHex,
           paragraphs:
             bullets.length > 0
               ? bullets.map((b) => ({
@@ -1202,6 +1418,7 @@ const renderSlideShapes = (
                   bulletPrefix: '● ',
                   fontSizePt: bullets.length > 5 ? 15 : 17,
                   colorHex: palette.text,
+                  align: mapAlign(slide.style?.align),
                   highlightPrefixBold: true,
                   lineSpacingPct: 132,
                   spaceAfterPt: bullets.length > 5 ? 9 : 13,
@@ -1211,6 +1428,7 @@ const renderSlideShapes = (
                     text: slide.subtitle?.trim() || slide.title,
                     fontSizePt: 18,
                     colorHex: palette.text,
+                    align: mapAlign(slide.style?.align),
                   },
                 ],
           padX: 280_000,
@@ -1497,7 +1715,8 @@ export const buildPptxBytes = (deck: SlideDeck): Uint8Array => {
 
   slides.forEach((slide, idx) => {
     const num = idx + 1
-    const { xml, bgHex } = renderSlideShapes(slide, safeDeck, idx, palette)
+    const slidePalette = resolveSlidePalette(safeDeck.theme, slide.style)
+    const { xml, bgHex } = renderSlideShapes(slide, safeDeck, idx, slidePalette)
     entries[`ppt/slides/slide${num}.xml`] = buildSlideXml(xml, bgHex)
     const notes = slide.notes?.trim()
     const slideRels: string[] = [
@@ -1798,14 +2017,244 @@ const VALID_LAYOUTS = new Set<SlideLayout>([
   'table',
   'timeline',
   'quote',
+  'custom',
   'closing',
 ])
+
+const VALID_CARD_STYLES = new Set<SlideCardStyle>(['solid', 'outlined', 'soft', 'minimal'])
+const VALID_BLOCK_KINDS = new Set<SlideCustomBlockKind>(['card', 'stat', 'callout', 'text', 'list'])
 
 const asString = (val: unknown, fallback = ''): string =>
   typeof val === 'string' ? val.trim() : fallback
 
 const asStringArray = (val: unknown): string[] =>
   Array.isArray(val) ? val.map((v) => asString(v)).filter(Boolean) : []
+
+const clampPct = (val: unknown, def: number, min = 0, max = 100): number => {
+  const num = typeof val === 'number' && Number.isFinite(val) ? val : Number(val)
+  if (!Number.isFinite(num)) {
+    return def
+  }
+  return Math.max(min, Math.min(max, Math.round(num)))
+}
+
+const normalizeSlideStyle = (raw: unknown): SlideStyleOverride | undefined => {
+  if (typeof raw !== 'object' || raw === null) {
+    return undefined
+  }
+  const st = raw as Record<string, unknown>
+  const out: SlideStyleOverride = {}
+  const bg = normalizeHexColor(st.bgColor)
+  const surface = normalizeHexColor(st.surfaceColor)
+  const primary = normalizeHexColor(st.primaryColor)
+  const accent = normalizeHexColor(st.accentColor)
+  const text = normalizeHexColor(st.textColor)
+  const muted = normalizeHexColor(st.mutedColor)
+  const border = normalizeHexColor(st.borderColor)
+  if (bg) {
+    out.bgColor = bg
+  }
+  if (surface) {
+    out.surfaceColor = surface
+  }
+  if (primary) {
+    out.primaryColor = primary
+  }
+  if (accent) {
+    out.accentColor = accent
+  }
+  if (text) {
+    out.textColor = text
+  }
+  if (muted) {
+    out.mutedColor = muted
+  }
+  if (border) {
+    out.borderColor = border
+  }
+  if (st.align === 'left' || st.align === 'center' || st.align === 'right') {
+    out.align = st.align
+  }
+  if (st.titleScale === 'sm' || st.titleScale === 'md' || st.titleScale === 'lg') {
+    out.titleScale = st.titleScale
+  }
+  if (typeof st.cardStyle === 'string' && VALID_CARD_STYLES.has(st.cardStyle as SlideCardStyle)) {
+    out.cardStyle = st.cardStyle as SlideCardStyle
+  }
+  if (st.columnsCount === 1 || st.columnsCount === 2 || st.columnsCount === 3) {
+    out.columnsCount = st.columnsCount
+  }
+  if (typeof st.showHeaderBar === 'boolean') {
+    out.showHeaderBar = st.showHeaderBar
+  }
+  if (typeof st.showFooter === 'boolean') {
+    out.showFooter = st.showFooter
+  }
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
+const normalizeCustomBlocks = (raw: unknown): SlideCustomBlock[] | undefined => {
+  if (!Array.isArray(raw)) {
+    return undefined
+  }
+  const blocks: SlideCustomBlock[] = []
+  for (const entry of raw) {
+    if (typeof entry !== 'object' || entry === null) {
+      continue
+    }
+    const b = entry as Record<string, unknown>
+    const rawKind = asString(b.kind, 'card') as SlideCustomBlockKind
+    const kind: SlideCustomBlockKind = VALID_BLOCK_KINDS.has(rawKind) ? rawKind : 'card'
+    const x = clampPct(b.x, 0, 0, 92)
+    const y = clampPct(b.y, 0, 0, 90)
+    const w = clampPct(b.w, 48, 8, 100 - x)
+    const h = clampPct(b.h, 40, 10, 100 - y)
+    const block: SlideCustomBlock = { kind, x, y, w, h }
+    const title = asString(b.title)
+    const value = asString(b.value)
+    const body = asString(b.body)
+    const items = asStringArray(b.items)
+    if (title) {
+      block.title = title
+    }
+    if (value) {
+      block.value = value
+    }
+    if (body) {
+      block.body = body
+    }
+    if (items.length > 0) {
+      block.items = items
+    }
+    const bg = normalizeHexColor(b.bgColor)
+    const textCol = normalizeHexColor(b.textColor)
+    const accentCol = normalizeHexColor(b.accentColor)
+    if (bg) {
+      block.bgColor = bg
+    }
+    if (textCol) {
+      block.textColor = textCol
+    }
+    if (accentCol) {
+      block.accentColor = accentCol
+    }
+    if (b.align === 'left' || b.align === 'center' || b.align === 'right') {
+      block.align = b.align
+    }
+    blocks.push(block)
+  }
+  return blocks.length > 0 ? blocks : undefined
+}
+
+/** 清洗并规范化单页 SlideItem JSON，供整份生成和单页 AI 改版共用 */
+export const normalizeSlideItem = (
+  entry: unknown,
+  idx: number,
+  fallbackId?: string
+): SlideItem | null => {
+  if (typeof entry !== 'object' || entry === null) {
+    return null
+  }
+  const s = entry as Record<string, unknown>
+  const rawLayout = asString(s.layout, 'bullets') as SlideLayout
+  const layout: SlideLayout = VALID_LAYOUTS.has(rawLayout) ? rawLayout : 'bullets'
+  const item: SlideItem = {
+    id: fallbackId || nextSlideId(idx + 1),
+    layout,
+    title: asString(s.title, `第 ${idx + 1} 页`),
+    subtitle: asString(s.subtitle) || undefined,
+    sectionLabel: asString(s.sectionLabel) || undefined,
+    notes: asString(s.notes) || undefined,
+  }
+  const bullets = asStringArray(s.bullets)
+  if (bullets.length > 0) {
+    item.bullets = bullets
+  }
+
+  if (Array.isArray(s.columns) && s.columns.length >= 2) {
+    const parseCol = (c: unknown, defHeading: string) => {
+      const co = typeof c === 'object' && c !== null ? (c as Record<string, unknown>) : {}
+      return {
+        heading: asString(co.heading, defHeading),
+        items: asStringArray(co.items),
+      }
+    }
+    item.columns = [parseCol(s.columns[0], '左侧要点'), parseCol(s.columns[1], '右侧要点')]
+  }
+
+  if (Array.isArray(s.cards)) {
+    const cards = s.cards
+      .map((c) => {
+        const co = typeof c === 'object' && c !== null ? (c as Record<string, unknown>) : {}
+        return { title: asString(co.title), body: asString(co.body) }
+      })
+      .filter((c) => c.title || c.body)
+    if (cards.length > 0) {
+      item.cards = cards
+    }
+  }
+
+  if (Array.isArray(s.metrics)) {
+    const metrics = s.metrics
+      .map((m) => {
+        const mo = typeof m === 'object' && m !== null ? (m as Record<string, unknown>) : {}
+        return {
+          value: asString(mo.value),
+          label: asString(mo.label),
+          detail: asString(mo.detail) || undefined,
+        }
+      })
+      .filter((m) => m.value && m.label)
+    if (metrics.length > 0) {
+      item.metrics = metrics
+    }
+  }
+
+  if (typeof s.table === 'object' && s.table !== null) {
+    const to = s.table as Record<string, unknown>
+    const headers = asStringArray(to.headers)
+    const rows = Array.isArray(to.rows) ? to.rows.map((r) => asStringArray(r)) : []
+    if (headers.length > 0) {
+      item.table = { headers, rows }
+    }
+  }
+
+  if (Array.isArray(s.timeline)) {
+    const timeline = s.timeline
+      .map((st, stIdx) => {
+        const so = typeof st === 'object' && st !== null ? (st as Record<string, unknown>) : {}
+        return {
+          step: asString(so.step, `阶段 ${stIdx + 1}`),
+          title: asString(so.title),
+          detail: asString(so.detail),
+        }
+      })
+      .filter((st) => st.title || st.detail)
+    if (timeline.length > 0) {
+      item.timeline = timeline
+    }
+  }
+
+  if (typeof s.quote === 'object' && s.quote !== null) {
+    const qo = s.quote as Record<string, unknown>
+    const text = asString(qo.text)
+    if (text) {
+      item.quote = { text, author: asString(qo.author) || undefined }
+    }
+  }
+
+  const blocks = normalizeCustomBlocks(s.blocks)
+  if (blocks) {
+    item.blocks = blocks
+  }
+
+  const style = normalizeSlideStyle(s.style)
+  if (style) {
+    item.style = style
+  }
+
+  return item
+}
 
 /** 清洗并规范化 LLM 输出的幻灯片 JSON，保证每一页都可安全渲染和导出 */
 export const normalizeSlideDeck = (
@@ -1821,100 +2270,7 @@ export const normalizeSlideDeck = (
 
   const rawSlides = Array.isArray(obj.slides) ? obj.slides : []
   const slides: SlideItem[] = rawSlides
-    .map((entry, idx): SlideItem | null => {
-      if (typeof entry !== 'object' || entry === null) {
-        return null
-      }
-      const s = entry as Record<string, unknown>
-      const rawLayout = asString(s.layout, 'bullets') as SlideLayout
-      const layout: SlideLayout = VALID_LAYOUTS.has(rawLayout) ? rawLayout : 'bullets'
-      const item: SlideItem = {
-        id: nextSlideId(idx + 1),
-        layout,
-        title: asString(s.title, `第 ${idx + 1} 页`),
-        subtitle: asString(s.subtitle) || undefined,
-        sectionLabel: asString(s.sectionLabel) || undefined,
-        notes: asString(s.notes) || undefined,
-      }
-      const bullets = asStringArray(s.bullets)
-      if (bullets.length > 0) {
-        item.bullets = bullets
-      }
-
-      if (Array.isArray(s.columns) && s.columns.length >= 2) {
-        const parseCol = (c: unknown, defHeading: string) => {
-          const co = typeof c === 'object' && c !== null ? (c as Record<string, unknown>) : {}
-          return {
-            heading: asString(co.heading, defHeading),
-            items: asStringArray(co.items),
-          }
-        }
-        item.columns = [parseCol(s.columns[0], '左侧要点'), parseCol(s.columns[1], '右侧要点')]
-      }
-
-      if (Array.isArray(s.cards)) {
-        const cards = s.cards
-          .map((c) => {
-            const co = typeof c === 'object' && c !== null ? (c as Record<string, unknown>) : {}
-            return { title: asString(co.title), body: asString(co.body) }
-          })
-          .filter((c) => c.title || c.body)
-        if (cards.length > 0) {
-          item.cards = cards
-        }
-      }
-
-      if (Array.isArray(s.metrics)) {
-        const metrics = s.metrics
-          .map((m) => {
-            const mo = typeof m === 'object' && m !== null ? (m as Record<string, unknown>) : {}
-            return {
-              value: asString(mo.value),
-              label: asString(mo.label),
-              detail: asString(mo.detail) || undefined,
-            }
-          })
-          .filter((m) => m.value && m.label)
-        if (metrics.length > 0) {
-          item.metrics = metrics
-        }
-      }
-
-      if (typeof s.table === 'object' && s.table !== null) {
-        const to = s.table as Record<string, unknown>
-        const headers = asStringArray(to.headers)
-        const rows = Array.isArray(to.rows) ? to.rows.map((r) => asStringArray(r)) : []
-        if (headers.length > 0) {
-          item.table = { headers, rows }
-        }
-      }
-
-      if (Array.isArray(s.timeline)) {
-        const timeline = s.timeline
-          .map((st, stIdx) => {
-            const so = typeof st === 'object' && st !== null ? (st as Record<string, unknown>) : {}
-            return {
-              step: asString(so.step, `阶段 ${stIdx + 1}`),
-              title: asString(so.title),
-              detail: asString(so.detail),
-            }
-          })
-          .filter((st) => st.title || st.detail)
-        if (timeline.length > 0) {
-          item.timeline = timeline
-        }
-      }
-
-      if (typeof s.quote === 'object' && s.quote !== null) {
-        const qo = s.quote as Record<string, unknown>
-        const text = asString(qo.text)
-        if (text) {
-          item.quote = { text, author: asString(qo.author) || undefined }
-        }
-      }
-
-      return item
-    })
+    .map((entry, idx) => normalizeSlideItem(entry, idx))
     .filter((s): s is SlideItem => s !== null)
 
   if (slides.length === 0) {

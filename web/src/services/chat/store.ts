@@ -1348,7 +1348,7 @@ const waitForRetry = (attempt: number, signal: AbortSignal) =>
  * 冻结提示词版本。调整系统提示词结构（如移除动态时间、把压缩摘要移出 system）后递增，
  * 让旧会话只重建一次，之后永久复用同一前缀。
  */
-const FROZEN_PROMPT_VERSION = 2
+const FROZEN_PROMPT_VERSION = 3
 
 /**
  * 系统提示词在会话首轮一次性冻结，之后永不重建：

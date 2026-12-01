@@ -2,7 +2,13 @@ import { strFromU8, unzipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import { parseDocxBytes, parsePptxBytes } from '../../../capabilities/formats.js'
 import { buildDocxBytes, extractDocTitleFromMarkdown } from '../docxGenerator.js'
-import { buildPptxBytes, markdownToSlideDeck, normalizeSlideDeck } from '../pptxGenerator.js'
+import { buildSystemPrompt, DEFAULT_IDENTITY } from '../../persona/prompt.js'
+import {
+  buildPptxBytes,
+  markdownToSlideDeck,
+  normalizeSlideDeck,
+  normalizeSlideItem,
+} from '../pptxGenerator.js'
 import {
   SLIDE_THEMES,
   WORD_THEMES,
@@ -247,5 +253,68 @@ describe('PowerPoint (.pptx) OOXML Generator', () => {
     )
     expect(normalized.slides[0]?.layout).toBe('bullets')
     expect(normalized.slides[0]?.bullets).toEqual(['点1'])
+  })
+
+  it('supports per-slide style overrides, custom layout blocks, and default chat office prompt', () => {
+    const customSlide = normalizeSlideItem(
+      {
+        layout: 'custom',
+        title: '故障排障自由排版',
+        style: {
+          bgColor: '#0f172a',
+          primaryColor: '38bdf8',
+          textColor: '#f8fafc',
+          align: 'center',
+          cardStyle: 'outlined',
+          showFooter: false,
+        },
+        blocks: [
+          {
+            kind: 'stat',
+            x: 0,
+            y: 0,
+            w: 35,
+            h: 45,
+            value: '99.95%',
+            title: '通信可用率',
+            body: '铁路专网SLA',
+          },
+          {
+            kind: 'callout',
+            x: 38,
+            y: 0,
+            w: 62,
+            h: 100,
+            title: '核心排查步骤',
+            items: ['检查光功率与误码率', '核对核心网信令跟踪'],
+          },
+        ],
+      },
+      0,
+      'custom-1'
+    )
+    expect(customSlide).not.toBeNull()
+    expect(customSlide?.style?.bgColor).toBe('0F172A')
+    expect(customSlide?.style?.primaryColor).toBe('38BDF8')
+    expect(customSlide?.style?.showFooter).toBe(false)
+
+    const bytes = buildPptxBytes({
+      title: '铁道通信专网',
+      theme: 'ocean_pro',
+      slides: customSlide ? [customSlide] : [],
+    })
+    const roundTrip = parsePptxBytes(bytes)
+    expect(roundTrip).toContain('故障排障自由排版')
+    expect(roundTrip).toContain('99.95%')
+    expect(roundTrip).toContain('检查光功率与误码率')
+
+    const sysPrompt = buildSystemPrompt({
+      persona: null,
+      memoryEnabled: false,
+      memories: [],
+    })
+    expect(sysPrompt).toContain(DEFAULT_IDENTITY)
+    expect(sysPrompt).toContain('pptx-deck')
+    expect(sysPrompt).toContain('word-doc')
   })
 })

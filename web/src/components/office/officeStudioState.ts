@@ -12,6 +12,8 @@ import type {
 
 export type OfficeTab = 'ppt' | 'word'
 
+const MAX_UNDO_PER_SLIDE = 10
+
 const createDefaultDeck = (): SlideDeck => ({
   title: '年度产品与技术路线规划',
   subtitle: '以智能化、高可靠与跨端一致体验为核心',
@@ -84,6 +86,7 @@ type OfficeStudioState = {
   referenceSourceText: string
   deck: SlideDeck
   selectedSlideIndex: number
+  slideUndoHistory: Record<string, SlideItem[]>
   wordTitle: string
   wordSubtitle: string
   wordAuthor: string
@@ -99,6 +102,7 @@ export const useOfficeStudio = create<OfficeStudioState>(() => ({
   referenceSourceText: '',
   deck: createDefaultDeck(),
   selectedSlideIndex: 0,
+  slideUndoHistory: {},
   wordTitle: '项目方案汇报',
   wordSubtitle: '',
   wordAuthor: 'my-whale',
@@ -120,6 +124,17 @@ export const setOfficeTab = (activeTab: OfficeTab) => {
   useOfficeStudio.setState({ activeTab })
 }
 
+export const openDeckInStudio = (deck: SlideDeck, sourceText = '') => {
+  useOfficeStudio.setState({
+    open: true,
+    activeTab: 'ppt',
+    referenceSourceText: sourceText,
+    deck,
+    selectedSlideIndex: 0,
+    slideUndoHistory: {},
+  })
+}
+
 export const openPptFromMarkdown = (markdown: string, titleHint?: string) => {
   const currentTheme = useOfficeStudio.getState().deck.theme
   const deck = markdownToSlideDeck(markdown, {
@@ -132,6 +147,7 @@ export const openPptFromMarkdown = (markdown: string, titleHint?: string) => {
     referenceSourceText: markdown,
     deck,
     selectedSlideIndex: 0,
+    slideUndoHistory: {},
   })
 }
 
@@ -151,7 +167,7 @@ export const setDeckTheme = (theme: SlideThemeId) => {
 }
 
 export const setDeckData = (deck: SlideDeck) => {
-  useOfficeStudio.setState({ deck, selectedSlideIndex: 0 })
+  useOfficeStudio.setState({ deck, selectedSlideIndex: 0, slideUndoHistory: {} })
 }
 
 export const selectSlide = (index: number) => {
@@ -170,6 +186,49 @@ export const updateCurrentSlide = (patch: Partial<SlideItem>) => {
         ? patch.title.trim()
         : s.deck.title
     return { deck: { ...s.deck, title: nextTitle, slides } }
+  })
+}
+
+/** 整页替换当前幻灯片（通常由 AI 改版触发），自动记录撤销栈 */
+export const replaceCurrentSlideWithUndo = (nextSlide: SlideItem) => {
+  useOfficeStudio.setState((s) => {
+    const current = s.deck.slides[s.selectedSlideIndex]
+    if (!current) {
+      return s
+    }
+    const prevStack = s.slideUndoHistory[current.id] ?? []
+    const nextStack = [...prevStack, current].slice(-MAX_UNDO_PER_SLIDE)
+    const slides = s.deck.slides.map((item, idx) =>
+      idx === s.selectedSlideIndex ? nextSlide : item
+    )
+    const nextTitle =
+      s.selectedSlideIndex === 0 && nextSlide.title.trim() ? nextSlide.title.trim() : s.deck.title
+    return {
+      deck: { ...s.deck, title: nextTitle, slides },
+      slideUndoHistory: { ...s.slideUndoHistory, [current.id]: nextStack },
+    }
+  })
+}
+
+export const undoCurrentSlide = () => {
+  useOfficeStudio.setState((s) => {
+    const current = s.deck.slides[s.selectedSlideIndex]
+    if (!current) {
+      return s
+    }
+    const stack = s.slideUndoHistory[current.id] ?? []
+    if (stack.length === 0) {
+      return s
+    }
+    const prevSlide = stack[stack.length - 1]
+    const nextStack = stack.slice(0, -1)
+    const slides = s.deck.slides.map((item, idx) =>
+      idx === s.selectedSlideIndex ? prevSlide : item
+    )
+    return {
+      deck: { ...s.deck, slides },
+      slideUndoHistory: { ...s.slideUndoHistory, [current.id]: nextStack },
+    }
   })
 }
 

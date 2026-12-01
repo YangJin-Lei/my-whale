@@ -1,5 +1,12 @@
 import clsx from 'clsx'
-import { SLIDE_THEMES, type SlideDeck, type SlideItem } from '../../services/office/types.js'
+import type { CSSProperties } from 'react'
+import { resolveSlidePalette } from '../../services/office/pptxGenerator.js'
+import type {
+  SlideCardStyle,
+  SlideDeck,
+  SlideItem,
+  SlideThemePalette,
+} from '../../services/office/types.js'
 import styles from './SlideCanvas.module.css'
 
 const hex = (val: string): string => `#${val}`
@@ -29,6 +36,23 @@ const HighlightText = ({ text }: { text: string }) => {
   )
 }
 
+const resolveBoxStyle = (
+  cardStyle: SlideCardStyle | undefined,
+  palette: SlideThemePalette
+): CSSProperties => {
+  switch (cardStyle) {
+    case 'outlined':
+      return { background: 'transparent', borderColor: hex(palette.primary) }
+    case 'soft':
+      return { background: hex(palette.surfaceAlt), borderColor: 'transparent' }
+    case 'minimal':
+      return { background: 'transparent', borderColor: 'transparent', paddingLeft: 0 }
+    case 'solid':
+    default:
+      return { background: hex(palette.surface), borderColor: hex(palette.border) }
+  }
+}
+
 export const SlideCanvas = ({
   slide,
   deck,
@@ -42,7 +66,13 @@ export const SlideCanvas = ({
   total: number
   compact?: boolean
 }) => {
-  const palette = SLIDE_THEMES[deck.theme] ?? SLIDE_THEMES.ocean_pro
+  const palette = resolveSlidePalette(deck.theme, slide.style)
+  const align = slide.style?.align ?? 'left'
+  const titleMult =
+    slide.style?.titleScale === 'sm' ? 0.85 : slide.style?.titleScale === 'lg' ? 1.2 : 1
+  const showHeaderBar = slide.style?.showHeaderBar !== false
+  const showFooter = slide.style?.showFooter !== false
+  const boxStyle = resolveBoxStyle(slide.style?.cardStyle, palette)
 
   if (slide.layout === 'cover') {
     return (
@@ -50,7 +80,14 @@ export const SlideCanvas = ({
         className={clsx(styles.canvas, compact && styles.compact)}
         style={{ background: hex(palette.coverBg), color: hex(palette.coverText) }}
       >
-        <div className={styles.coverWrap}>
+        <div
+          className={styles.coverWrap}
+          style={{
+            textAlign: align,
+            alignItems:
+              align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start',
+          }}
+        >
           <div className={styles.coverStripe} style={{ background: hex(palette.primary) }} />
           {slide.sectionLabel ? (
             <div className={styles.coverTag} style={{ color: hex(palette.accent) }}>
@@ -58,7 +95,18 @@ export const SlideCanvas = ({
             </div>
           ) : null}
           <div className={styles.coverPill} style={{ background: hex(palette.accent) }} />
-          <div className={styles.coverTitle}>{slide.title}</div>
+          <div
+            className={styles.coverTitle}
+            style={
+              titleMult === 1
+                ? undefined
+                : {
+                    fontSize: `clamp(4px, ${(4 * titleMult).toFixed(2)}cqw, ${Math.round(40 * titleMult)}px)`,
+                  }
+            }
+          >
+            {slide.title}
+          </div>
           {slide.subtitle || deck.subtitle ? (
             <div className={styles.coverSub} style={{ color: hex(palette.coverMuted) }}>
               {slide.subtitle || deck.subtitle}
@@ -94,17 +142,19 @@ export const SlideCanvas = ({
     switch (slide.layout) {
       case 'agenda': {
         const items = (slide.bullets ?? []).slice(0, 6)
+        const cols =
+          slide.style?.columnsCount === 1 || slide.style?.columnsCount === 2
+            ? slide.style.columnsCount
+            : items.length > 3
+              ? 2
+              : 1
         return (
           <div
             className={styles.agendaGrid}
-            style={{ gridTemplateColumns: items.length > 3 ? '1fr 1fr' : '1fr' }}
+            style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}
           >
             {items.map((item, i) => (
-              <div
-                key={i}
-                className={styles.agendaCard}
-                style={{ background: hex(palette.surface), borderColor: hex(palette.border) }}
-              >
+              <div key={i} className={styles.agendaCard} style={boxStyle}>
                 <div
                   className={styles.agendaNum}
                   style={{ background: hex(palette.primary), color: hex(palette.onPrimary) }}
@@ -134,11 +184,7 @@ export const SlideCanvas = ({
         return (
           <div className={styles.twoCol}>
             {[left, right].map((col, cIdx) => (
-              <div
-                key={cIdx}
-                className={styles.colBox}
-                style={{ background: hex(palette.surface), borderColor: hex(palette.border) }}
-              >
+              <div key={cIdx} className={styles.colBox} style={boxStyle}>
                 <div
                   className={styles.colHead}
                   style={{
@@ -171,15 +217,13 @@ export const SlideCanvas = ({
 
       case 'cards': {
         const cards = (slide.cards ?? []).slice(0, 6)
-        const cols = cards.length <= 2 ? cards.length || 1 : cards.length === 4 ? 2 : 3
+        const cols =
+          slide.style?.columnsCount ??
+          (cards.length <= 2 ? cards.length || 1 : cards.length === 4 ? 2 : 3)
         return (
           <div className={styles.cardsGrid} style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
             {cards.map((card, i) => (
-              <div
-                key={i}
-                className={styles.cardItem}
-                style={{ background: hex(palette.surface), borderColor: hex(palette.border) }}
-              >
+              <div key={i} className={styles.cardItem} style={boxStyle}>
                 <div
                   className={styles.cardStrip}
                   style={{ background: hex(i % 2 === 0 ? palette.primary : palette.accent) }}
@@ -227,10 +271,7 @@ export const SlideCanvas = ({
               ))}
             </div>
             {slide.bullets && slide.bullets.length > 0 ? (
-              <div
-                className={styles.bulletsCard}
-                style={{ background: hex(palette.surface), borderColor: hex(palette.border) }}
-              >
+              <div className={styles.bulletsCard} style={boxStyle}>
                 {slide.bullets.slice(0, 2).map((b, i) => (
                   <div key={i} className={styles.bulletRow} style={{ color: hex(palette.text) }}>
                     <span className={styles.bulletDot} style={{ color: hex(palette.primary) }}>
@@ -305,10 +346,7 @@ export const SlideCanvas = ({
                 >
                   {st.step}
                 </div>
-                <div
-                  className={styles.timelineCard}
-                  style={{ background: hex(palette.surface), borderColor: hex(palette.border) }}
-                >
+                <div className={styles.timelineCard} style={boxStyle}>
                   <div className={styles.cardTitle} style={{ color: hex(palette.primary) }}>
                     {st.title}
                   </div>
@@ -344,16 +382,86 @@ export const SlideCanvas = ({
         )
       }
 
+      case 'custom': {
+        const blocks = slide.blocks ?? []
+        return (
+          <div className={styles.customStage}>
+            {blocks.map((blk, i) => {
+              const blkAccent = blk.accentColor ? hex(blk.accentColor) : hex(palette.primary)
+              const blkText = blk.textColor ? hex(blk.textColor) : hex(palette.text)
+              const blkBg = blk.bgColor
+                ? hex(blk.bgColor)
+                : blk.kind === 'callout'
+                  ? hex(palette.surfaceAlt)
+                  : boxStyle.background
+              const isText = blk.kind === 'text'
+              return (
+                <div
+                  key={i}
+                  className={styles.customBlock}
+                  style={{
+                    left: `${blk.x}%`,
+                    top: `${blk.y}%`,
+                    width: `${blk.w}%`,
+                    height: `${blk.h}%`,
+                    textAlign: blk.align ?? align,
+                    justifyContent: blk.kind === 'stat' ? 'center' : 'flex-start',
+                    background: isText ? 'transparent' : blkBg,
+                    border: isText
+                      ? 'none'
+                      : `1px solid ${blk.kind === 'callout' ? blkAccent : String(boxStyle.borderColor ?? hex(palette.border))}`,
+                  }}
+                >
+                  {blk.value ? (
+                    <div className={styles.metricValue} style={{ color: blkAccent }}>
+                      {blk.value}
+                    </div>
+                  ) : null}
+                  {blk.title ? (
+                    <div
+                      className={styles.cardTitle}
+                      style={{ color: blk.kind === 'stat' ? blkText : blkAccent }}
+                    >
+                      {blk.title}
+                    </div>
+                  ) : null}
+                  {blk.body ? (
+                    <div className={styles.cardBody} style={{ color: blkText }}>
+                      {blk.body}
+                    </div>
+                  ) : null}
+                  {blk.items && blk.items.length > 0 ? (
+                    <div className={styles.colBody} style={{ color: blkText, padding: 0 }}>
+                      {blk.items.map((it, itIdx) => (
+                        <div key={itIdx} className={styles.bulletRow}>
+                          <span className={styles.bulletDot} style={{ color: blkAccent }}>
+                            ▸
+                          </span>
+                          <span>
+                            <HighlightText text={it} />
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              )
+            })}
+          </div>
+        )
+      }
+
       case 'bullets':
       default: {
         const items = (slide.bullets ?? []).slice(0, 7)
         return (
-          <div
-            className={styles.bulletsCard}
-            style={{ background: hex(palette.surface), borderColor: hex(palette.border) }}
-          >
+          <div className={styles.bulletsCard} style={boxStyle}>
             {items.map((item, i) => (
-              <div key={i} className={styles.bulletRow} style={{ color: hex(palette.text) }}>
+              <div
+                key={i}
+                className={styles.bulletRow}
+                style={{ color: hex(palette.text), textAlign: align }}
+              >
                 <span className={styles.bulletDot} style={{ color: hex(palette.primary) }}>
                   ●
                 </span>
@@ -373,25 +481,48 @@ export const SlideCanvas = ({
       className={clsx(styles.canvas, compact && styles.compact)}
       style={{ background: hex(palette.bg), color: hex(palette.text) }}
     >
-      <div className={styles.topBar} style={{ background: hex(palette.primary) }} />
+      {showHeaderBar ? (
+        <div className={styles.topBar} style={{ background: hex(palette.primary) }} />
+      ) : null}
       <div className={styles.inner}>
-        <div className={styles.sectionBadge} style={{ color: hex(palette.primary) }}>
-          {slide.sectionLabel || deck.title}
+        {showHeaderBar ? (
+          <div
+            className={styles.sectionBadge}
+            style={{ color: hex(palette.primary), textAlign: align }}
+          >
+            {slide.sectionLabel || deck.title}
+          </div>
+        ) : null}
+        <div
+          className={styles.title}
+          style={{
+            textAlign: align,
+            ...(titleMult === 1
+              ? {}
+              : {
+                  fontSize: `clamp(3.5px, ${(2.75 * titleMult).toFixed(2)}cqw, ${Math.round(28 * titleMult)}px)`,
+                }),
+          }}
+        >
+          {slide.title}
         </div>
-        <div className={styles.title}>{slide.title}</div>
         {slide.subtitle ? (
-          <div className={styles.subtitle} style={{ color: hex(palette.muted) }}>
+          <div className={styles.subtitle} style={{ color: hex(palette.muted), textAlign: align }}>
             {slide.subtitle}
           </div>
         ) : null}
-        <div className={styles.headerRule} style={{ background: hex(palette.border) }} />
+        {showHeaderBar ? (
+          <div className={styles.headerRule} style={{ background: hex(palette.border) }} />
+        ) : null}
         <div className={styles.body}>{renderBody()}</div>
-        <div className={styles.footer} style={{ color: hex(palette.muted) }}>
-          <span>{deck.title}</span>
-          <span>
-            {index + 1} / {total}
-          </span>
-        </div>
+        {showFooter ? (
+          <div className={styles.footer} style={{ color: hex(palette.muted) }}>
+            <span>{deck.title}</span>
+            <span>
+              {index + 1} / {total}
+            </span>
+          </div>
+        ) : null}
       </div>
     </div>
   )

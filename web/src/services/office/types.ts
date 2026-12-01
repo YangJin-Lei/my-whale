@@ -231,7 +231,45 @@ export type SlideLayout =
   | 'table'
   | 'timeline'
   | 'quote'
+  | 'custom'
   | 'closing'
+
+export type SlideCardStyle = 'solid' | 'outlined' | 'soft' | 'minimal'
+
+export type SlideStyleOverride = {
+  bgColor?: string
+  surfaceColor?: string
+  primaryColor?: string
+  accentColor?: string
+  textColor?: string
+  mutedColor?: string
+  borderColor?: string
+  align?: 'left' | 'center' | 'right'
+  titleScale?: 'sm' | 'md' | 'lg'
+  cardStyle?: SlideCardStyle
+  columnsCount?: 1 | 2 | 3
+  showHeaderBar?: boolean
+  showFooter?: boolean
+}
+
+export type SlideCustomBlockKind = 'card' | 'stat' | 'callout' | 'text' | 'list'
+
+export type SlideCustomBlock = {
+  kind: SlideCustomBlockKind
+  /** 相对内容区的百分比坐标 0..100 */
+  x: number
+  y: number
+  w: number
+  h: number
+  title?: string
+  value?: string
+  body?: string
+  items?: string[]
+  bgColor?: string
+  textColor?: string
+  accentColor?: string
+  align?: 'left' | 'center' | 'right'
+}
 
 export type SlideColumn = {
   heading: string
@@ -278,6 +316,8 @@ export type SlideItem = {
   table?: SlideTable
   timeline?: SlideTimelineStep[]
   quote?: SlideQuote
+  blocks?: SlideCustomBlock[]
+  style?: SlideStyleOverride
   notes?: string
 }
 

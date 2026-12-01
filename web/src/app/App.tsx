@@ -201,12 +201,12 @@ export const App = () => {
         </main>
         <SearchPanel />
         <GameDrawer />
+        <OfficeStudioModal />
       </div>
       <Onboarding />
       <SettingsDialog />
       <PetOverlay />
       <PetChatroomDrawer />
-      <OfficeStudioModal />
       <Toast />
     </>
   )
