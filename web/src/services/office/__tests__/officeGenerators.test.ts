@@ -1,8 +1,9 @@
 import { strFromU8, unzipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import { parseDocxBytes, parsePptxBytes } from '../../../capabilities/formats.js'
+import { isValidAnchorRect } from '../../../components/base/anchored.js'
 import { buildDocxBytes, extractDocTitleFromMarkdown } from '../docxGenerator.js'
-import { buildSystemPrompt, DEFAULT_IDENTITY } from '../../persona/prompt.js'
+import { buildOfficeTurnHint, buildSystemPrompt, DEFAULT_IDENTITY } from '../../persona/prompt.js'
 import {
   buildPptxBytes,
   markdownToSlideDeck,
@@ -316,5 +317,13 @@ describe('PowerPoint (.pptx) OOXML Generator', () => {
     expect(sysPrompt).toContain(DEFAULT_IDENTITY)
     expect(sysPrompt).toContain('pptx-deck')
     expect(sysPrompt).toContain('word-doc')
+    expect(sysPrompt).not.toContain('我不能直接生成')
+
+    expect(buildOfficeTurnHint('你会做ppt吗')).toContain('pptx-deck')
+    expect(buildOfficeTurnHint('帮我生成Word方案')).toContain('word-doc')
+    expect(buildOfficeTurnHint('今天天气怎么样')).toBe('')
+
+    expect(isValidAnchorRect({ width: 0, height: 0 })).toBe(false)
+    expect(isValidAnchorRect({ width: 24, height: 24 })).toBe(true)
   })
 })

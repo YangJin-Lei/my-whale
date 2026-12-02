@@ -78,6 +78,10 @@ const resolveSide = (spaceAbove: number, spaceBelow: number, preferred: Side, ne
   return spaceAbove > spaceBelow ? 'top' : 'bottom'
 }
 
+/** 校验锚点几何矩形是否有效；被 display:none 隐藏或卸载时会返回全 0，绝不能覆盖浮层坐标 */
+export const isValidAnchorRect = (rect: Pick<DOMRect, 'width' | 'height'>): boolean =>
+  rect.width > 0 || rect.height > 0
+
 /**
  * 相对触发元素给浮层定位。浮层挂在 body 上并用 position: fixed 按视口坐标摆放，
  * 因此需要在挂载后测量自身尺寸：未测量到之前位置为 null。
@@ -125,10 +129,13 @@ export const useAnchoredPosition = <T extends HTMLElement, F extends HTMLElement
   const update = useCallback(() => {
     const anchor = getAnchor()
     const floating = floatingRef.current
-    if (!anchor || !floating) {
+    if (!anchor || !anchor.isConnected || !floating) {
       return
     }
     const rect = anchor.getBoundingClientRect()
+    if (!isValidAnchorRect(rect)) {
+      return
+    }
     const spaceAbove = rect.top - offset - VIEWPORT_PADDING
     const spaceBelow = window.innerHeight - rect.bottom - offset - VIEWPORT_PADDING
 

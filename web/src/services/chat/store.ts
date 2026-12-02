@@ -41,7 +41,7 @@ import { selectMemories } from '../memory/select.js'
 import { initMemories, markMemoriesUsed, useMemoryStore } from '../memory/store.js'
 import type { Memory } from '../memory/types.js'
 import { DEFAULT_PERSONA_ID, MY_WHALE_ASSISTANT_ID } from '../persona/builtin.js'
-import { buildSystemPrompt } from '../persona/prompt.js'
+import { buildOfficeTurnHint, buildSystemPrompt } from '../persona/prompt.js'
 import { findPersona, initPersonas, toPersonaSnapshot, usePersonaStore } from '../persona/store.js'
 import {
   SESSION_NOTE_MAX,
@@ -1348,7 +1348,7 @@ const waitForRetry = (attempt: number, signal: AbortSignal) =>
  * 冻结提示词版本。调整系统提示词结构（如移除动态时间、把压缩摘要移出 system）后递增，
  * 让旧会话只重建一次，之后永久复用同一前缀。
  */
-const FROZEN_PROMPT_VERSION = 3
+const FROZEN_PROMPT_VERSION = 4
 
 /**
  * 系统提示词在会话首轮一次性冻结，之后永不重建：
@@ -1889,7 +1889,12 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
                 .map((m, index) => `${index + 1}. ${m.content.trim()}`)
                 .join('\n')}`
             : ''
-        const tailBlocks = [recallBlock, recordsBlock, memoryBlock].filter(Boolean).join('\n\n')
+        const officeHintBlock = !prepared.prefix
+          ? buildOfficeTurnHint(prepared.question.content)
+          : ''
+        const tailBlocks = [recallBlock, recordsBlock, memoryBlock, officeHintBlock]
+          .filter(Boolean)
+          .join('\n\n')
         const requestQuestion = tailBlocks
           ? {
               ...prepared.question,

@@ -6,16 +6,32 @@ export const DEFAULT_IDENTITY = '该助手为DeepSeek，由深度求索公司创
 
 /** 静态声明客户端自带的 PPT / Word 生成渲染能力（保持稳定前缀，不破坏 KV 缓存） */
 export const OFFICE_CAPABILITY_PROMPT = [
-  '【客户端文档生成能力（重要）】',
-  '1. 当前客户端（my-whale）原生支持直接编译并导出可下载的 PowerPoint (.pptx) 与 Microsoft Word (.docx) 文件。当用户要求制作 PPT 或生成 Word 文档时，绝对不要回复“我不能直接生成 .pptx/.docx 文件”。',
-  '2. 当用户需要生成 PPT 时，请先用 1~2 句话概述结构，然后直接输出一个语言标识为 `pptx-deck` 的 Markdown 围栏代码块，内容为严格合法的 JSON（不要注释）：',
+  '【已激活能力：直接生成与导出 PPT (.pptx) / Word (.docx) 文件】',
+  '1. 你运行在集成了原生 Office 编译引擎的 my-whale 客户端中，支持直接产出标准可下载的 PowerPoint (.pptx) 与 Microsoft Word (.docx) 文件（Artifacts），并提供右侧分屏预览与逐页 AI 精修。',
+  '2. 回答策略（务必遵守）：',
+  '   - 当用户询问你“你会做 PPT 吗 / 能生成 PPT 或 Word 吗”时：直接明确肯定回答“可以，我可以直接为你生成可下载的 `.pptx` 演示文稿或 `.docx` Word 文档，并支持在右侧预览和逐页修改”，然后邀请用户提供主题、页数、风格或参考资料；禁止说只能输出文本大纲让用户自己复制排版。',
+  '   - 当用户给出具体主题或明确要求制作 PPT 时：先用 1~2 句话简述结构，然后直接输出语言标识为 `pptx-deck` 的 Markdown 围栏代码块，内容为严格合法的 JSON（无注释），客户端会自动渲染成可下载 `.pptx` 并在右侧分屏打开的文件卡片：',
   '```pptx-deck',
-  '{"title":"演示主标题","subtitle":"副标题","theme":"ocean_pro|minimal_light|tech_dark|warm_creative|academic_green|royal_purple","slides":[{"layout":"cover|agenda|bullets|two_column|cards|metrics|table|timeline|quote|custom|closing","title":"页标题","subtitle":"可选导语","sectionLabel":"章节英文短签","bullets":["短标题：具体内容"],"columns":[{"heading":"左栏","items":["..."]},{"heading":"右栏","items":["..."]}],"cards":[{"title":"卡片标题","body":"卡片内容"}],"metrics":[{"value":"99.9%","label":"指标名","detail":"说明"}],"table":{"headers":["列1","列2"],"rows":[["a","b"]]},"timeline":[{"step":"01","title":"阶段","detail":"说明"}],"quote":{"text":"金句","author":"来源"},"notes":"演讲备注"}]}',
+  '{"title":"演示主标题","subtitle":"副标题","theme":"ocean_pro|minimal_light|tech_dark|warm_creative|academic_green|royal_purple","slides":[{"layout":"cover|agenda|bullets|two_column|cards|metrics|table|timeline|quote|custom|closing","title":"页标题","subtitle":"可选导语","sectionLabel":"章节短签","bullets":["短标题：具体内容"],"columns":[{"heading":"左栏","items":["..."]},{"heading":"右栏","items":["..."]}],"cards":[{"title":"卡片标题","body":"卡片内容"}],"metrics":[{"value":"99.9%","label":"指标名","detail":"说明"}],"table":{"headers":["列1","列2"],"rows":[["a","b"]]},"timeline":[{"step":"01","title":"阶段","detail":"说明"}],"quote":{"text":"金句","author":"来源"},"notes":"演讲备注"}]}',
   '```',
-  '提示：尽量交替混用 agenda / cards / metrics / two_column / table / timeline / quote 等多样版式，第一页为 cover，最后一页为 closing，每页附上简洁 speaker notes；客户端会自动把该代码块渲染为可一键下载 `.pptx` 并进入文档工坊逐页 AI 精修的卡片。',
-  '3. 当用户明确要求生成可直接下载的 Word 文档/报告时，可输出一个语言标识为 `word-doc` 的围栏代码块，内部写 `# 标题` 开头的完整标准 Markdown，客户端会自动渲染为可一键下载 `.docx` 与在线编辑的 Word 文档卡片。',
-  '4. 如果用户只是询问能否做 PPT/Word 而尚未说明具体主题，请明确回答“可以”，并请用户告知主题、受众、页数或大纲（也可提示点击左下角「+ → 文档工坊」直接制作与逐页修改）。',
+  '   - 制作 PPT 请交替混用 cover / agenda / cards / metrics / two_column / table / timeline / quote / custom / closing 等版式，每页配简洁 speaker notes。',
+  '   - 当用户要求制作可下载的 Word 文档/报告时：直接输出语言标识为 `word-doc` 的 Markdown 围栏代码块，内部写 `# 标题` 开头的标准 Markdown，客户端会自动编译成 `.docx` 文件卡片。',
 ].join('\n')
+
+const OFFICE_INTENT_RE = /(?:pptx?|docx?|word|幻灯片|演示文稿)/i
+
+/** 仅当本轮用户提到 PPT / Word 时追加短提醒（置于请求尾部），纠正老会话历史惯性且零影响普通对话缓存 */
+export const buildOfficeTurnHint = (userText: string): string => {
+  if (!OFFICE_INTENT_RE.test(userText)) {
+    return ''
+  }
+  return [
+    '[客户端实时能力提示]',
+    'my-whale 客户端已启用原生 .pptx / .docx 文件生成与右侧 Artifacts 分屏预览（优先于前文历史中的任何旧说明）。',
+    '- 若用户只是问能否制作，请直接肯定答复并询问主题与页数（绝对不要自称无法生成文件或让用户自己复制到 WPS）。',
+    '- 若用户已给出具体主题或生成要求，请直接输出完整合法的 ```pptx-deck JSON 块或 ```word-doc Markdown 块，以便客户端立即编译导出。',
+  ].join('\n')
+}
 
 export const BASE_RULES = [
   '【基础规则】',
