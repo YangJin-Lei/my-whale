@@ -141,6 +141,7 @@ export const createConfig = ({
       },
       { test: /\.(woff2?|ttf)$/, type: 'asset/resource' },
       { test: /\.(png|jpe?g|webp|svg)$/, type: 'asset/resource' },
+      { test: /\.md$/, type: 'asset/source' },
     ],
   },
   plugins: [

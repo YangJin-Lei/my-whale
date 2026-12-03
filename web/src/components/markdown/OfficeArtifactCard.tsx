@@ -2,42 +2,26 @@ import { memo, useMemo, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import { exportBlobFile } from '../../services/fileExport.js'
 import { buildDocxBlob, extractDocTitleFromMarkdown } from '../../services/office/docxGenerator.js'
-import {
-  buildPptxBlob,
-  markdownToSlideDeck,
-  normalizeSlideDeck,
-} from '../../services/office/pptxGenerator.js'
-import type { SlideDeck } from '../../services/office/types.js'
+import { buildPptxBlobAsync } from '../../services/office/pptxGenerator.js'
+import { parseDeckFromCodeBlock } from '../../services/office/sessionArtifacts.js'
+import { buildXlsxBlob, parseWorkbookFromCodeBlock } from '../../services/office/xlsxGenerator.js'
 import { sanitizeFilename } from '../../services/office/xml.js'
 import { IconDocumentOutline16, IconDownloadOutline16, IconSlidesOutline16 } from '../base/icons.js'
 import { showToast } from '../base/toastState.js'
-import { openDeckInStudio, openWordFromMarkdown } from '../office/officeStudioState.js'
+import {
+  openDeckInStudio,
+  openWordFromMarkdown,
+  openWorkbookInStudio,
+} from '../office/officeStudioState.js'
 import { SlideCanvas } from '../office/SlideCanvas.js'
 import styles from './OfficeArtifactCard.module.css'
-
-const tryParseDeckFromCode = (code: string): SlideDeck => {
-  const cleaned = code.trim()
-  const first = cleaned.indexOf('{')
-  const last = cleaned.lastIndexOf('}')
-  if (first !== -1 && last > first) {
-    try {
-      const parsed = JSON.parse(cleaned.slice(first, last + 1)) as unknown
-      if (typeof parsed === 'object' && parsed !== null) {
-        return normalizeSlideDeck(parsed, 'AI 演示文稿')
-      }
-    } catch {
-      // 解析失败时自动退回到 Markdown 智能切页
-    }
-  }
-  return markdownToSlideDeck(cleaned || '# AI 演示文稿')
-}
 
 export const OfficeArtifactCard = memo(function OfficeArtifactCard({
   kind,
   code,
   loading,
 }: {
-  kind: 'pptx' | 'word'
+  kind: 'pptx' | 'word' | 'excel'
   code: string
   loading: boolean
 }) {
@@ -48,7 +32,14 @@ export const OfficeArtifactCard = memo(function OfficeArtifactCard({
     if (kind !== 'pptx' || loading) {
       return null
     }
-    return tryParseDeckFromCode(code)
+    return parseDeckFromCodeBlock(code)
+  }, [kind, code, loading])
+
+  const parsedWorkbook = useMemo(() => {
+    if (kind !== 'excel' || loading) {
+      return null
+    }
+    return parseWorkbookFromCodeBlock(code)
   }, [kind, code, loading])
 
   const wordTitle = useMemo(() => {
@@ -69,6 +60,16 @@ export const OfficeArtifactCard = memo(function OfficeArtifactCard({
         </div>
       )
     }
+    if (kind === 'excel') {
+      const sheetMatches = code.match(/"headers"\s*:/g)
+      const count = Math.max(1, sheetMatches ? sheetMatches.length : 0)
+      return (
+        <div className={styles.loadingBox} role="status">
+          <IconDocumentOutline16 />
+          <span>{t('officeCardBuildingExcel', { count })}</span>
+        </div>
+      )
+    }
     return (
       <div className={styles.loadingBox} role="status">
         <IconDocumentOutline16 />
@@ -86,7 +87,7 @@ export const OfficeArtifactCard = memo(function OfficeArtifactCard({
       setExporting(true)
       try {
         const filename = `${sanitizeFilename(parsedDeck.title, 'presentation')}.pptx`
-        const blob = buildPptxBlob(parsedDeck)
+        const blob = await buildPptxBlobAsync(parsedDeck)
         await exportBlobFile(filename, blob)
         showToast({ key: 'officeExportDone', params: { filename } })
       } catch {
@@ -97,7 +98,7 @@ export const OfficeArtifactCard = memo(function OfficeArtifactCard({
     }
 
     return (
-      <div className={styles.card} onClick={() => openDeckInStudio(parsedDeck)}>
+      <div className={styles.card} onClick={() => openDeckInStudio(parsedDeck, code)}>
         {coverSlide ? (
           <div className={styles.thumbWrap}>
             <SlideCanvas
@@ -137,10 +138,81 @@ export const OfficeArtifactCard = memo(function OfficeArtifactCard({
               className={styles.secondaryBtn}
               onClick={(event) => {
                 event.stopPropagation()
-                openDeckInStudio(parsedDeck)
+                openDeckInStudio(parsedDeck, code)
               }}
             >
               <IconSlidesOutline16 />
+              <span>{t('officeEditInStudio')}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (kind === 'excel' && parsedWorkbook) {
+    const firstSheet = parsedWorkbook.sheets[0]
+    const handleDownloadXlsx = async () => {
+      if (exporting) {
+        return
+      }
+      setExporting(true)
+      try {
+        const filename = `${sanitizeFilename(parsedWorkbook.title, 'spreadsheet')}.xlsx`
+        const blob = buildXlsxBlob(parsedWorkbook)
+        await exportBlobFile(filename, blob)
+        showToast({ key: 'officeExportDone', params: { filename } })
+      } catch {
+        showToast({ key: 'officeExportFailed' })
+      } finally {
+        setExporting(false)
+      }
+    }
+
+    return (
+      <div className={styles.card} onClick={() => openWorkbookInStudio(parsedWorkbook, code)}>
+        <div
+          className={styles.wordBadge}
+          style={{ background: 'rgba(16, 185, 129, 0.12)', color: '#047857' }}
+        >
+          <IconDocumentOutline16 />
+          <span>XLSX</span>
+        </div>
+        <div className={styles.meta}>
+          <div className={styles.badgeRow}>
+            <span className={styles.extPill}>.XLSX</span>
+            <span className={styles.subInfo}>
+              {t('officeExcelSummary', {
+                sheets: parsedWorkbook.sheets.length,
+                rows: firstSheet?.rows.length ?? 0,
+              })}
+            </span>
+          </div>
+          <div className={styles.title} title={parsedWorkbook.title}>
+            {parsedWorkbook.title}
+          </div>
+          <div className={styles.actions}>
+            <button
+              type="button"
+              className={styles.primaryBtn}
+              disabled={exporting}
+              onClick={(event) => {
+                event.stopPropagation()
+                void handleDownloadXlsx()
+              }}
+            >
+              <IconDownloadOutline16 />
+              <span>{t('officeDownloadXlsx')}</span>
+            </button>
+            <button
+              type="button"
+              className={styles.secondaryBtn}
+              onClick={(event) => {
+                event.stopPropagation()
+                openWorkbookInStudio(parsedWorkbook, code)
+              }}
+            >
+              <IconDocumentOutline16 />
               <span>{t('officeEditInStudio')}</span>
             </button>
           </div>

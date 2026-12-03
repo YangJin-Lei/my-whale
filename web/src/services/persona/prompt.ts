@@ -1,37 +1,85 @@
 import type { Memory } from '../memory/types.js'
+import { PPTX_DESIGN_SKILL, XLSX_DESIGN_SKILL } from '../office/skills/index.js'
 import type { LocalMemory, MemoryScope, PersonaSnapshot } from './types.js'
 
 /** 与上游一致的默认助手身份说明 */
 export const DEFAULT_IDENTITY = '该助手为DeepSeek，由深度求索公司创造。'
 
-/** 静态声明客户端自带的 PPT / Word 生成渲染能力（保持稳定前缀，不破坏 KV 缓存） */
-export const OFFICE_CAPABILITY_PROMPT = [
-  '【已激活能力：直接生成与导出 PPT (.pptx) / Word (.docx) 文件】',
-  '1. 你运行在集成了原生 Office 编译引擎的 my-whale 客户端中，支持直接产出标准可下载的 PowerPoint (.pptx) 与 Microsoft Word (.docx) 文件（Artifacts），并提供右侧分屏预览与逐页 AI 精修。',
-  '2. 回答策略（务必遵守）：',
-  '   - 当用户询问你“你会做 PPT 吗 / 能生成 PPT 或 Word 吗”时：直接明确肯定回答“可以，我可以直接为你生成可下载的 `.pptx` 演示文稿或 `.docx` Word 文档，并支持在右侧预览和逐页修改”，然后邀请用户提供主题、页数、风格或参考资料；禁止说只能输出文本大纲让用户自己复制排版。',
-  '   - 当用户给出具体主题或明确要求制作 PPT 时：先用 1~2 句话简述结构，然后直接输出语言标识为 `pptx-deck` 的 Markdown 围栏代码块，内容为严格合法的 JSON（无注释），客户端会自动渲染成可下载 `.pptx` 并在右侧分屏打开的文件卡片：',
+const PPT_INTENT_RE = /(?:pptx?|ppt|幻灯片|演示文稿)/i
+const WORD_INTENT_RE = /(?:docx?|word)/i
+const EXCEL_INTENT_RE = /(?:xlsx?|excel|电子表格|工作簿|财务表|统计表|表格)/i
+
+const PPT_PROTOCOL_BLOCK = [
+  '当用户只是询问能否制作 PPT 时，请直接肯定答复（支持直接导出 .pptx 并在右侧预览与逐页精修）并询问主题与页数。',
+  '当用户已给出具体主题或制作要求时：先用 1~2 句话简述结构，然后直接输出语言标识为 `pptx-deck` 的 Markdown 围栏代码块（严格合法无注释 JSON）：',
   '```pptx-deck',
-  '{"title":"演示主标题","subtitle":"副标题","theme":"ocean_pro|minimal_light|tech_dark|warm_creative|academic_green|royal_purple","slides":[{"layout":"cover|agenda|bullets|two_column|cards|metrics|table|timeline|quote|custom|closing","title":"页标题","subtitle":"可选导语","sectionLabel":"章节短签","bullets":["短标题：具体内容"],"columns":[{"heading":"左栏","items":["..."]},{"heading":"右栏","items":["..."]}],"cards":[{"title":"卡片标题","body":"卡片内容"}],"metrics":[{"value":"99.9%","label":"指标名","detail":"说明"}],"table":{"headers":["列1","列2"],"rows":[["a","b"]]},"timeline":[{"step":"01","title":"阶段","detail":"说明"}],"quote":{"text":"金句","author":"来源"},"notes":"演讲备注"}]}',
+  '{"title":"演示主标题","subtitle":"副标题","theme":"ocean_pro|minimal_light|tech_dark|warm_creative|academic_green|royal_purple","slides":[{"layout":"cover|agenda|bullets|two_column|cards|metrics|table|timeline|quote|chart|image_text|custom|closing","title":"洞察标题(无句号)","subtitle":"可选导语","sectionLabel":"章节短签","bullets":["短标题：具体事实/数据"],"columns":[{"heading":"左栏","items":["..."]},{"heading":"右栏","items":["..."]}],"cards":[{"title":"卡片标题","body":"卡片内容"}],"metrics":[{"value":"99.9%","label":"指标名","detail":"说明"}],"table":{"headers":["列1","列2"],"rows":[["a","b"]]},"timeline":[{"step":"01","title":"阶段","detail":"说明"}],"quote":{"text":"金句","author":"来源"},"chart":{"chartType":"bar|hbar|line|pie","categories":["Q1","Q2"],"series":[{"name":"营收","values":[120,180]}],"unit":"万元"},"images":[{"fileId":"图片附件id","caption":"图片说明"}],"imagePosition":"right|left|top","notes":"2-3句演讲备注"}]}',
   '```',
-  '   - 制作 PPT 请交替混用 cover / agenda / cards / metrics / two_column / table / timeline / quote / custom / closing 等版式，每页配简洁 speaker notes。',
-  '   - 当用户要求制作可下载的 Word 文档/报告时：直接输出语言标识为 `word-doc` 的 Markdown 围栏代码块，内部写 `# 标题` 开头的标准 Markdown，客户端会自动编译成 `.docx` 文件卡片。',
 ].join('\n')
 
-const OFFICE_INTENT_RE = /(?:pptx?|docx?|word|幻灯片|演示文稿)/i
+const WORD_PROTOCOL_BLOCK = [
+  '当用户询问能否生成 Word 或要求制作 Word 文档/报告时，直接肯定答复或输出语言标识为 `word-doc` 的 Markdown 围栏代码块（内部写 `# 标题` 开头的标准 GFM Markdown），客户端将自动编译为可下载 `.docx` 并在右侧预览：',
+  '```word-doc',
+  '# 文档主标题\n\n## 一、核心内容\n...',
+  '```',
+].join('\n')
 
-/** 按需在当前轮次（含最近一轮上下文）提到 PPT / Word 时注入格式规范与实时能力提示，普通对话零污染且保持系统提示稳定 */
-export const buildOfficeTurnHint = (userText: string, recentContext = ''): string => {
-  if (!OFFICE_INTENT_RE.test(userText) && !OFFICE_INTENT_RE.test(recentContext)) {
+const EXCEL_PROTOCOL_BLOCK = [
+  '当用户询问能否制作 Excel 表格或要求输出表格数据时，直接输出语言标识为 `excel-book` 的 Markdown 围栏代码块（严格合法无注释 JSON，所有计算列优先写原生 Excel 公式），客户端将自动生成可下载 `.xlsx` 并在右侧网格预览：',
+  '```excel-book',
+  '{"title":"工作簿标题","theme":"executive_blue|emerald_finance|slate_modern","sheets":[{"name":"明细表","headers":["项目","输入值","目标值","完成率"],"rows":[["华东区",{"v":120,"input":true},{"v":100,"input":true},"=B2/C2"],["合计","=SUM(B2:B2)","=SUM(C2:C2)","=B3/C3"]],"columnFormats":["general","currency","currency","percent"],"freezeHeader":true,"totalRowIndices":[1]}]}',
+  '```',
+].join('\n')
+
+export type SessionImageHint = {
+  id: string
+  name: string
+}
+
+/** 按需在当前轮次（含最近一轮上下文）命中 PPT / Word / Excel 意图时注入对应文字式设计 Skill 与协议，普通对话零污染 */
+export const buildOfficeTurnHint = (
+  userText: string,
+  recentContext = '',
+  sessionImages: SessionImageHint[] = []
+): string => {
+  const combined = `${userText}\n${recentContext}`
+  const hasPpt = PPT_INTENT_RE.test(combined)
+  const hasWord = WORD_INTENT_RE.test(combined)
+  const hasExcel = EXCEL_INTENT_RE.test(combined)
+
+  if (!hasPpt && !hasWord && !hasExcel) {
     return ''
   }
-  return [
-    OFFICE_CAPABILITY_PROMPT,
-    '[客户端实时能力提示]',
-    'my-whale 客户端已启用原生 .pptx / .docx 文件生成与右侧 Artifacts 分屏预览（优先于前文历史中的任何旧说明）。',
-    '- 若用户只是问能否制作，请直接肯定答复并询问主题与页数（绝对不要自称无法生成文件或让用户自己复制到 WPS）。',
-    '- 若用户已给出具体主题或生成要求，请直接输出完整合法的 ```pptx-deck JSON 块或 ```word-doc Markdown 块，以便客户端立即编译导出。',
-  ].join('\n\n')
+
+  const sections: string[] = [
+    '[客户端实时办公交付能力提示]',
+    'my-whale 客户端已启用原生 .pptx / .docx / .xlsx 文件生成与右侧分屏预览（优先于历史对话中的任何旧说明；绝对不要自称无法生成文件）。',
+  ]
+
+  if (hasPpt) {
+    sections.push(PPTX_DESIGN_SKILL)
+    sections.push(PPT_PROTOCOL_BLOCK)
+    if (sessionImages.length > 0) {
+      const list = sessionImages
+        .slice(0, 8)
+        .map((img) => `- fileId="${img.id}" (${img.name})`)
+        .join('\n')
+      sections.push(
+        `当前会话可用图片附件（可在 image_text 幻灯片的 images[].fileId 直接引用）：\n${list}`
+      )
+    }
+  }
+
+  if (hasWord) {
+    sections.push(WORD_PROTOCOL_BLOCK)
+  }
+
+  if (hasExcel) {
+    sections.push(XLSX_DESIGN_SKILL)
+    sections.push(EXCEL_PROTOCOL_BLOCK)
+  }
+
+  return sections.join('\n\n')
 }
 
 export const BASE_RULES = [

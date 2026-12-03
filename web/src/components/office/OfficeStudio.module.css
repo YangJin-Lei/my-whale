@@ -49,6 +49,197 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
+  flex: 1 1 180px;
+}
+
+.docTitleWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.docTitleBadge {
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(37, 99, 235, 0.1);
+  color: var(--dsw-alias-brand-primary, #2563eb);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.docTitleText {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workspaceRow {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.workspaceContent {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.indexDrawer {
+  width: 232px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--dsw-alias-border-l1, #e5e7eb);
+  background: var(--dsw-alias-bg-layer1, #f8fafc);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.indexFilters {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 9px 10px 6px;
+  flex-shrink: 0;
+}
+
+.indexList {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 8px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.indexEmpty {
+  padding: 24px 10px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.indexItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+}
+
+.indexItem:hover {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.04));
+}
+
+.indexItemActive {
+  background: var(--dsw-alias-bg-base, #ffffff);
+  border-color: var(--dsw-alias-brand-primary, #2563eb);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.indexItemBadgePpt,
+.indexItemBadgeWord,
+.indexItemBadgeExcel {
+  flex-shrink: 0;
+  padding: 2px 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.indexItemBadgePpt {
+  background: rgba(234, 88, 12, 0.12);
+  color: #c2410c;
+}
+
+.indexItemBadgeWord {
+  background: rgba(37, 99, 235, 0.12);
+  color: #1d4ed8;
+}
+
+.indexItemBadgeExcel {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+}
+
+.indexItemInfo {
+  flex: 1;
+  min-width: 0;
+}
+
+.indexItemTitle {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.indexItemMeta {
+  font-size: 11px;
+  color: var(--dsw-alias-label-secondary);
+  margin-top: 2px;
+}
+
+.indexItemDelete {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.indexItemDelete:hover {
+  opacity: 1;
+  background: rgba(239, 68, 68, 0.1);
+  color: #dc2626;
+}
+
+.indexFooter {
+  display: flex;
+  gap: 6px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--dsw-alias-border-l1, #e5e7eb);
+  flex-shrink: 0;
+}
+
+.indexFooter .miniBtn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.emptyState {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  color: var(--dsw-alias-label-secondary);
 }
 
 .tabs {
@@ -522,6 +713,17 @@
   .bodyArea {
     flex-direction: column;
     overflow-y: auto;
+  }
+
+  .workspaceRow {
+    flex-direction: column;
+  }
+
+  .indexDrawer {
+    width: 100%;
+    max-height: 210px;
+    border-right: none;
+    border-bottom: 1px solid var(--dsw-alias-border-l1, #e5e7eb);
   }
 
   .inspector {

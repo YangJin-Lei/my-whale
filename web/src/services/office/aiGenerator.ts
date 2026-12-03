@@ -2,7 +2,16 @@ import { streamMessage } from '../api/client.js'
 import { getActiveApiKey, hasConfiguredActiveApi, type Locale } from '../settings.js'
 import { extractDocTitleFromMarkdown } from './docxGenerator.js'
 import { markdownToSlideDeck, normalizeSlideDeck, normalizeSlideItem } from './pptxGenerator.js'
-import type { SlideDeck, SlideItem, SlideThemeId, WordDocType } from './types.js'
+import { PPTX_DESIGN_SKILL, XLSX_DESIGN_SKILL } from './skills/index.js'
+import type {
+  ExcelThemeId,
+  ExcelWorkbookData,
+  SlideDeck,
+  SlideItem,
+  SlideThemeId,
+  WordDocType,
+} from './types.js'
+import { normalizeWorkbookData, parseWorkbookFromCodeBlock } from './xlsxGenerator.js'
 
 const tryExtractDeckJson = (raw: string): unknown | null => {
   const cleaned = raw
@@ -92,8 +101,8 @@ export const generateSlideDeckWithAi = async ({
         '  "subtitle": "副标题/受众说明",',
         '  "slides": [',
         '    {',
-        '      "layout": "cover | agenda | bullets | two_column | cards | metrics | table | timeline | quote | custom | closing",',
-        '      "title": "单页标题（简练有力）",',
+        '      "layout": "cover | agenda | bullets | two_column | cards | metrics | table | timeline | quote | chart | image_text | custom | closing",',
+        '      "title": "单页标题（简练有力，不加句号）",',
         '      "subtitle": "可选导语一句话",',
         '      "sectionLabel": "英文或中文短标签",',
         '      "bullets": ["关键点：具体说明..."],',
@@ -103,22 +112,21 @@ export const generateSlideDeckWithAi = async ({
         '      "table": {"headers":["列1","列2","列3"],"rows":[["a","b","c"]]},',
         '      "timeline": [{"step":"Q1","title":"阶段标题","detail":"里程碑说明"}],',
         '      "quote": {"text":"核心洞察金句","author":"来源"},',
+        '      "chart": {"chartType":"bar|hbar|line|pie","categories":["Q1","Q2"],"series":[{"name":"销售额","values":[120,180]}],"unit":"万元"},',
+        '      "images": [{"fileId":"可选会话图片附件id","caption":"图片说明"}],',
+        '      "imagePosition": "right|left|top",',
         '      "blocks": [{"kind":"card|stat|callout|text|list","x":0,"y":0,"w":48,"h":48,"title":"区块标题","body":"内容","items":["..."]}],',
         '      "style": {"bgColor":"FFFFFF","primaryColor":"1D4ED8","align":"left|center|right","cardStyle":"solid|outlined|soft|minimal"},',
         '      "notes": "2-3句演讲者口播逐字稿/备注"',
         '    }',
         '  ]',
         '}',
-        '设计规范：',
-        '1) 第1页必须为 cover，第2页适合为 agenda，最后一页必须为 closing；',
-        '2) 交替混用 cards、metrics、two_column、table、timeline、quote、custom 与 bullets，避免连续3页使用相同版式；',
-        '3) 每页内容精炼可读，单个列表不超过5条，每条尽量采用「短标题：具体事实与数据」格式；',
-        '4) 为每一页编写实用的 speaker notes 演讲备注。',
+        PPTX_DESIGN_SKILL,
       ].join('\n')
     : [
         'You are a senior management consultant and presentation architect. Output strictly valid JSON matching the schema below without extra prose.',
-        'Schema: {"title":"...","subtitle":"...","slides":[{"layout":"cover|agenda|bullets|two_column|cards|metrics|table|timeline|quote|closing","title":"...","subtitle":"...","sectionLabel":"...","bullets":["..."],"columns":[{"heading":"...","items":["..."]},{"heading":"...","items":["..."]}],"cards":[{"title":"...","body":"..."}],"metrics":[{"value":"...","label":"...","detail":"..."}],"table":{"headers":["..."],"rows":[["..."]]},"timeline":[{"step":"...","title":"...","detail":"..."}],"quote":{"text":"...","author":"..."},"notes":"Speaker script"}]}',
-        'Guidelines: Slide 1 must be cover, final slide closing; alternate rich visual layouts (cards, metrics, two_column, table, timeline, quote); keep text scannable with concrete facts and speaker notes on every slide.',
+        'Schema: {"title":"...","subtitle":"...","slides":[{"layout":"cover|agenda|bullets|two_column|cards|metrics|table|timeline|quote|chart|image_text|closing","title":"...","subtitle":"...","sectionLabel":"...","bullets":["..."],"columns":[{"heading":"...","items":["..."]},{"heading":"...","items":["..."]}],"cards":[{"title":"...","body":"..."}],"metrics":[{"value":"...","label":"...","detail":"..."}],"table":{"headers":["..."],"rows":[["..."]]},"timeline":[{"step":"...","title":"...","detail":"..."}],"quote":{"text":"...","author":"..."},"chart":{"chartType":"bar|hbar|line|pie","categories":["Q1"],"series":[{"name":"Sales","values":[100]}]},"images":[{"fileId":"optional","caption":"..."}],"imagePosition":"right|left|top","notes":"Speaker script"}]}',
+        PPTX_DESIGN_SKILL,
       ].join('\n')
 
   const refBlock = referenceText?.trim()
@@ -244,14 +252,17 @@ export const refineSlideWithAi = async ({
     ? [
         '你是一名顶级 PPT 设计师与信息架构师。请根据用户指令对【当前幻灯片】进行自由改造与重新设计，直接输出一个严格合法的 JSON 对象（不要输出 Markdown 围栏之外的任何解释文字）。',
         '你拥有对当前页的完全修改权限：',
-        '- 可切换任意 layout："cover" | "agenda" | "bullets" | "two_column" | "cards" | "metrics" | "table" | "timeline" | "quote" | "custom" | "closing"；',
+        '- 可切换任意 layout："cover" | "agenda" | "bullets" | "two_column" | "cards" | "metrics" | "table" | "timeline" | "quote" | "chart" | "image_text" | "custom" | "closing"；',
+        '- 需要数据图表时使用 chart，需配合图表数据 {chartType:"bar|hbar|line|pie",categories,series,unit}；图文混排可用 image_text（保留原 images 附件引用）；',
         '- 当需要打破固定网格、做非对称分栏或数据+要点组合排版时，可将 layout 设为 "custom"，通过 blocks 数组自由放置区块：每个 block 含 kind ("card"|"stat"|"callout"|"text"|"list"), x(0-90), y(0-90), w(10-100), h(15-100)（相对内容区百分比且互不重叠），以及 title/value/body/items 与可选 bgColor/textColor/accentColor；',
         '- 可通过 style 对象自由覆盖当前页视觉样式：bgColor/surfaceColor/primaryColor/accentColor/textColor/mutedColor/borderColor（6位HEX不含#）, align ("left"|"center"|"right"), titleScale ("sm"|"md"|"lg"), cardStyle ("solid"|"outlined"|"soft"|"minimal"), columnsCount (1|2|3), showHeaderBar (boolean), showFooter (boolean)；',
         '- 可大幅重写 title/subtitle/sectionLabel/内容数据与 notes 演讲备注，使其精准回应用户要求并与整份大纲协调。',
+        PPTX_DESIGN_SKILL,
       ].join('\n')
     : [
         'You are an expert presentation designer. Redesign the current slide per the user instruction and output a single strictly valid JSON SlideItem object (no extra prose).',
-        'You may change layout ("cover"|"agenda"|"bullets"|"two_column"|"cards"|"metrics"|"table"|"timeline"|"quote"|"custom"|"closing"), freely place non-overlapping custom blocks ({kind:"card|stat|callout|text|list",x,y,w,h,title,value,body,items,bgColor,textColor,accentColor}) when layout="custom", override per-slide style ({bgColor,surfaceColor,primaryColor,accentColor,textColor,align,titleScale,cardStyle,columnsCount,showHeaderBar,showFooter}), and rewrite copy & speaker notes.',
+        'You may change layout ("cover"|"agenda"|"bullets"|"two_column"|"cards"|"metrics"|"table"|"timeline"|"quote"|"chart"|"image_text"|"custom"|"closing"), use chart ({chartType,categories,series,unit}) or image_text (preserving images), place non-overlapping custom blocks when layout="custom", override style, and rewrite copy & speaker notes.',
+        PPTX_DESIGN_SKILL,
       ].join('\n')
 
   const userPrompt = isZh
@@ -311,4 +322,97 @@ export const refineWordDocWithAi = async ({
     title: extractDocTitleFromMarkdown(cleanMd, title),
     markdown: cleanMd || markdown,
   }
+}
+
+/** 从自然语言主题/参考素材生成多 Sheet Excel 工作簿 JSON（强制遵循 XLSX Design Skill） */
+export const generateWorkbookWithAi = async ({
+  topic,
+  theme,
+  locale,
+  referenceText,
+  signal,
+  onProgress,
+}: {
+  topic: string
+  theme: ExcelThemeId
+  locale: Locale
+  referenceText?: string
+  signal: AbortSignal
+  onProgress?: (chars: number) => void
+}): Promise<ExcelWorkbookData> => {
+  const isZh = locale === 'zh-CN'
+  const safeTopic = topic.trim() || (isZh ? '智能电子表格' : 'Spreadsheet')
+  const systemPrompt = isZh
+    ? [
+        '你是一名资深数据分析师与财务建模专家。请直接输出严格合法的 ExcelWorkbookData JSON 对象（不要输出 Markdown 围栏之外的任何解释文字）。',
+        'JSON Schema：',
+        '{"title":"工作簿标题","theme":"executive_blue|emerald_finance|slate_modern","sheets":[{"name":"Sheet名称","headers":["列1","列2"],"rows":[["项目",{"v":100,"input":true},"=B2*1.1"],["合计","=SUM(B2:B2)","=SUM(C2:C2)"]],"columnFormats":["general","currency","currency"],"freezeHeader":true,"totalRowIndices":[1]}]}',
+        XLSX_DESIGN_SKILL,
+      ].join('\n')
+    : [
+        'You are a senior financial modeler and data analyst. Output strictly valid ExcelWorkbookData JSON without extra prose.',
+        'Schema: {"title":"...","theme":"executive_blue|emerald_finance|slate_modern","sheets":[{"name":"Sheet1","headers":["..."],"rows":[["Item",{"v":100,"input":true},"=B2*1.1"]],"columnFormats":["general","currency","currency"],"freezeHeader":true,"totalRowIndices":[1]}]}',
+        XLSX_DESIGN_SKILL,
+      ].join('\n')
+
+  const refBlock = referenceText?.trim()
+    ? `\n\n${isZh ? '参考数据：' : 'Reference:'}\n${referenceText.trim().slice(0, 6000)}`
+    : ''
+  const userPrompt = isZh
+    ? `表格主题：${safeTopic}\n请输出专业多维度电子表格模型（计算行与比例一律使用原生 Excel 公式）。${refBlock}`
+    : `Spreadsheet Topic: ${safeTopic}\nGenerate a well-structured workbook with native Excel formulas.${refBlock}`
+
+  const raw = await collectStreamText({
+    systemPrompt,
+    userPrompt,
+    signal,
+    onPartial: (txt) => onProgress?.(txt.length),
+  })
+  const parsed = tryExtractDeckJson(raw)
+  if (parsed) {
+    return normalizeWorkbookData(parsed, safeTopic, theme)
+  }
+  return parseWorkbookFromCodeBlock(raw, safeTopic)
+}
+
+/** 按自然语言指令增删改当前 Excel 工作簿（加总行/新增指标列/拆分汇总表等） */
+export const refineWorkbookWithAi = async ({
+  workbook,
+  instruction,
+  locale,
+  signal,
+  onProgress,
+}: {
+  workbook: ExcelWorkbookData
+  instruction: string
+  locale: Locale
+  signal: AbortSignal
+  onProgress?: (chars: number) => void
+}): Promise<ExcelWorkbookData> => {
+  const isZh = locale === 'zh-CN'
+  const systemPrompt = isZh
+    ? [
+        '你是一名资深数据分析与建模专家。请严格按用户指令修改当前 Excel 工作簿，直接输出修改后的完整合法 JSON（无解释文字）。',
+        XLSX_DESIGN_SKILL,
+      ].join('\n')
+    : [
+        'You are a senior spreadsheet engineer. Update the workbook JSON per user instruction and output complete valid JSON only.',
+        XLSX_DESIGN_SKILL,
+      ].join('\n')
+
+  const userPrompt = isZh
+    ? `当前工作簿标题：${workbook.title}\n修改要求：${instruction.trim()}\n\n当前数据：\n${JSON.stringify(workbook, null, 2).slice(0, 12000)}`
+    : `Workbook Title: ${workbook.title}\nInstruction: ${instruction.trim()}\n\nCurrent JSON:\n${JSON.stringify(workbook, null, 2).slice(0, 12000)}`
+
+  const raw = await collectStreamText({
+    systemPrompt,
+    userPrompt,
+    signal,
+    onPartial: (txt) => onProgress?.(txt.length),
+  })
+  const parsed = tryExtractDeckJson(raw)
+  if (!parsed) {
+    throw new Error(isZh ? 'AI 返回表格格式无法解析，请重试' : 'Failed to parse AI workbook output')
+  }
+  return normalizeWorkbookData(parsed, workbook.title, workbook.theme)
 }

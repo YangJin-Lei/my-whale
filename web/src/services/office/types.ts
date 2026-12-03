@@ -231,6 +231,8 @@ export type SlideLayout =
   | 'table'
   | 'timeline'
   | 'quote'
+  | 'chart'
+  | 'image_text'
   | 'custom'
   | 'closing'
 
@@ -303,6 +305,29 @@ export type SlideQuote = {
   author?: string
 }
 
+export type SlideChartType = 'bar' | 'hbar' | 'line' | 'pie'
+
+export type SlideChartSeries = {
+  name: string
+  values: number[]
+  color?: string
+}
+
+export type SlideChartSpec = {
+  chartType: SlideChartType
+  categories: string[]
+  series: SlideChartSeries[]
+  unit?: string
+  showValues?: boolean
+}
+
+export type SlideImageItem = {
+  fileId?: string
+  dataUrl?: string
+  caption?: string
+  fit?: 'cover' | 'contain'
+}
+
 export type SlideItem = {
   id: string
   layout: SlideLayout
@@ -316,6 +341,9 @@ export type SlideItem = {
   table?: SlideTable
   timeline?: SlideTimelineStep[]
   quote?: SlideQuote
+  chart?: SlideChartSpec
+  images?: SlideImageItem[]
+  imagePosition?: 'right' | 'left' | 'top'
   blocks?: SlideCustomBlock[]
   style?: SlideStyleOverride
   notes?: string
@@ -328,3 +356,134 @@ export type SlideDeck = {
   theme: SlideThemeId
   slides: SlideItem[]
 }
+
+export type ExcelThemeId = 'executive_blue' | 'emerald_finance' | 'slate_modern'
+
+export type ExcelThemeConfig = {
+  id: ExcelThemeId
+  nameZh: string
+  nameEn: string
+  headerBg: string
+  headerText: string
+  zebraBg: string
+  totalBg: string
+  borderHex: string
+  accentHex: string
+  inputHex: string
+  textHex: string
+}
+
+export const EXCEL_THEMES: Record<ExcelThemeId, ExcelThemeConfig> = {
+  executive_blue: {
+    id: 'executive_blue',
+    nameZh: '商务深蓝',
+    nameEn: 'Executive Blue',
+    headerBg: '1E3A8A',
+    headerText: 'FFFFFF',
+    zebraBg: 'F8FAFC',
+    totalBg: 'EFF6FF',
+    borderHex: 'CBD5E1',
+    accentHex: '2563EB',
+    inputHex: '1D4ED8',
+    textHex: '0F172A',
+  },
+  emerald_finance: {
+    id: 'emerald_finance',
+    nameZh: '财务森绿',
+    nameEn: 'Finance Emerald',
+    headerBg: '065F46',
+    headerText: 'FFFFFF',
+    zebraBg: 'F0FDF4',
+    totalBg: 'ECFDF5',
+    borderHex: 'A7F3D0',
+    accentHex: '059669',
+    inputHex: '1D4ED8',
+    textHex: '1E293B',
+  },
+  slate_modern: {
+    id: 'slate_modern',
+    nameZh: '极简石墨',
+    nameEn: 'Modern Slate',
+    headerBg: '18181B',
+    headerText: 'FFFFFF',
+    zebraBg: 'F4F4F5',
+    totalBg: 'E4E4E7',
+    borderHex: 'D4D4D8',
+    accentHex: '3F3F46',
+    inputHex: '1D4ED8',
+    textHex: '18181B',
+  },
+}
+
+export type ExcelNumberFormat = 'general' | 'number' | 'integer' | 'currency' | 'percent'
+
+export type ExcelCellObject = {
+  v: string | number | boolean | null
+  f?: string
+  fmt?: ExcelNumberFormat
+  bold?: boolean
+  input?: boolean
+  align?: 'left' | 'center' | 'right'
+}
+
+export type ExcelCellInput = string | number | boolean | null | ExcelCellObject
+
+export type ExcelSheetData = {
+  id: string
+  name: string
+  headers: string[]
+  rows: ExcelCellInput[][]
+  columnFormats?: ExcelNumberFormat[]
+  freezeHeader?: boolean
+  totalRowIndices?: number[]
+}
+
+export type ExcelWorkbookData = {
+  title: string
+  author?: string
+  theme: ExcelThemeId
+  sheets: ExcelSheetData[]
+}
+
+export type SessionOfficeArtifact =
+  | {
+      id: string
+      kind: 'ppt'
+      title: string
+      createdAt: number
+      updatedAt: number
+      sourceHash?: string
+      sourceMessageId?: string
+      sourceBlockIndex?: number
+      referenceSourceText?: string
+      deck: SlideDeck
+    }
+  | {
+      id: string
+      kind: 'word'
+      title: string
+      subtitle?: string
+      author?: string
+      theme: WordThemeId
+      docType: WordDocType
+      includeHeaderFooter: boolean
+      markdown: string
+      createdAt: number
+      updatedAt: number
+      sourceHash?: string
+      sourceMessageId?: string
+      sourceBlockIndex?: number
+      referenceSourceText?: string
+    }
+  | {
+      id: string
+      kind: 'excel'
+      title: string
+      createdAt: number
+      updatedAt: number
+      sourceHash?: string
+      sourceMessageId?: string
+      sourceBlockIndex?: number
+      referenceSourceText?: string
+      workbook: ExcelWorkbookData
+    }

@@ -85,14 +85,24 @@ export const CodeBlock = memo(function CodeBlock({
   const t = useTranslate()
   const langLower = infostring.toLowerCase()
   const isMermaid = langLower === 'mermaid'
-  const officeKind: 'pptx' | 'word' | null =
-    langLower === 'pptx-deck' ? 'pptx' : langLower === 'word-doc' ? 'word' : null
+  const officeKind: 'pptx' | 'word' | 'excel' | null =
+    langLower === 'pptx-deck'
+      ? 'pptx'
+      : langLower === 'word-doc'
+        ? 'word'
+        : langLower === 'excel-book'
+          ? 'excel'
+          : null
   const hasRichView = isMermaid || officeKind !== null
   const [showRichView, setShowRichView] = useState(true)
   // 语言包注册在全局 Prism 上，每次渲染直接判断；加载完成后触发一次重渲染
   const rerender = useReducer((n: number) => n + 1, 0)[1]
   const effectiveInfo =
-    officeKind === 'pptx' ? 'json' : officeKind === 'word' ? 'markdown' : infostring
+    officeKind === 'pptx' || officeKind === 'excel'
+      ? 'json'
+      : officeKind === 'word'
+        ? 'markdown'
+        : infostring
   const lang = getHighlightLang(effectiveInfo)
   const loaded = lang !== null && isHighlightLoaded(lang)
   useEffect(() => {

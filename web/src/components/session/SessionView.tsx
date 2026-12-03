@@ -8,7 +8,11 @@ import { useSettings } from '../../services/settings.js'
 import { ChatInput } from '../chatInput/ChatInput.js'
 import { IconGamepadOutline16, IconSlidesOutline16 } from '../base/icons.js'
 import { openGameDrawer } from '../../game/store.js'
-import { openOfficeStudio } from '../office/officeStudioState.js'
+import {
+  closeOfficeStudio,
+  openOfficePreview,
+  useOfficeStudio,
+} from '../office/officeStudioState.js'
 import { MessageList } from '../messages/MessageList.js'
 import { SessionPersonaMenu } from '../persona/SessionPersonaMenu.js'
 import { CompactionModal } from './CompactionModal.js'
@@ -38,11 +42,26 @@ export const SessionView = ({
   const title = session.title || t('untitledChat')
   const stats = getSessionCompactionStats(session.id)
   const activeTierLabel = t(LEVEL_KEY_MAP[stats.activeLevel ?? compactionLevel])
+  const artifactCount = useOfficeStudio((s) =>
+    s.sessionId === session.id ? s.artifacts.length : 0
+  )
+  const previewOpen = useOfficeStudio((s) => s.open && s.sessionId === session.id)
+  const togglePreview = () => {
+    if (previewOpen) {
+      closeOfficeStudio()
+    } else {
+      openOfficePreview()
+    }
+  }
   return (
     <div className={styles.view}>
       {isMobile ? (
         <>
-          <MobileHeader title={title} />
+          <MobileHeader
+            title={title}
+            artifactCount={artifactCount}
+            onTogglePreview={togglePreview}
+          />
           <div className={styles.mobilePersonaBar}>
             <SessionPersonaMenu session={session} streaming={streaming} />
           </div>
@@ -54,14 +73,21 @@ export const SessionView = ({
           </div>
           <SessionPersonaMenu session={session} streaming={streaming} />
           <div className={styles.headerActions}>
-            <button
-              type="button"
-              className={styles.gameBtn}
-              onClick={() => openOfficeStudio('ppt')}
-            >
-              <IconSlidesOutline16 />
-              <span>{t('officeStudio')}</span>
-            </button>
+            {artifactCount > 0 ? (
+              <button
+                type="button"
+                className={styles.gameBtn}
+                aria-pressed={previewOpen}
+                onClick={togglePreview}
+              >
+                <IconSlidesOutline16 />
+                <span>
+                  {artifactCount > 1
+                    ? `${t('officePreview')} (${artifactCount})`
+                    : t('officePreview')}
+                </span>
+              </button>
+            ) : null}
             <button type="button" className={styles.gameBtn} onClick={openGameDrawer}>
               <IconGamepadOutline16 />
               <span>{t('miniGames')}</span>

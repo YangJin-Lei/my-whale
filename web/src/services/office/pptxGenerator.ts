@@ -2,13 +2,25 @@ import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
 import type { PhrasingContent, RootContent } from 'mdast'
+import { buildPptxChartShapes } from './pptxChartShapes.js'
+import {
+  buildPptxPicShape,
+  getSlideImageCacheKey,
+  resolveDeckImageAssets,
+  type ResolvedSlideImage,
+} from './pptxImages.js'
+import { auditAndFixSlideDeck } from './slideAudit.js'
 import {
   SLIDE_THEMES,
   type SlideCard,
   type SlideCardStyle,
+  type SlideChartSeries,
+  type SlideChartSpec,
+  type SlideChartType,
   type SlideCustomBlock,
   type SlideCustomBlockKind,
   type SlideDeck,
+  type SlideImageItem,
   type SlideItem,
   type SlideLayout,
   type SlideMetric,
@@ -349,23 +361,6 @@ const renderChromeHeader = (
   const showHeaderBar = slide.style?.showHeaderBar !== false
   const showFooter = slide.style?.showFooter !== false
 
-  // 顶部细色条
-  if (showHeaderBar) {
-    shapes.push(
-      buildShape({
-        id: takeId(counter),
-        name: 'TopAccent',
-        x: 0,
-        y: 0,
-        w: SLIDE_W,
-        h: 72_000,
-        fillHex: palette.primary,
-        padX: 0,
-        padY: 0,
-      })
-    )
-  }
-
   const badgeText = slide.sectionLabel?.trim() || deckTitle
   if (badgeText && showHeaderBar) {
     shapes.push(
@@ -392,8 +387,8 @@ const renderChromeHeader = (
     )
   }
 
-  // 主标题
-  const baseTitlePt = slide.title.length > 26 ? 24 : 28
+  // 主标题（增强字号层级，保持干净留白）
+  const baseTitlePt = slide.title.length > 26 ? 26 : 30
   const titleFontPt = Math.round(baseTitlePt * scale)
   shapes.push(
     buildShape({
@@ -425,7 +420,7 @@ const renderChromeHeader = (
         id: takeId(counter),
         name: 'SlideSubtitle',
         x: 680_000,
-        y: 1_180_000,
+        y: 1_190_000,
         w: 10_800_000,
         h: 380_000,
         paragraphs: [
@@ -437,23 +432,6 @@ const renderChromeHeader = (
             spaceAfterPt: 0,
           },
         ],
-        padX: 0,
-        padY: 0,
-      })
-    )
-  }
-
-  // 分割线
-  if (showHeaderBar) {
-    shapes.push(
-      buildShape({
-        id: takeId(counter),
-        name: 'HeaderRule',
-        x: 680_000,
-        y: slide.subtitle?.trim() ? 1_610_000 : 1_300_000,
-        w: 10_832_000,
-        h: 18_000,
-        fillHex: palette.border,
         padX: 0,
         padY: 0,
       })
@@ -516,34 +494,6 @@ const renderCoverSlide = (
   counter: ShapeCounter
 ): string[] => {
   const shapes: string[] = []
-  // 左侧大装饰竖条 + 右下角几何块
-  shapes.push(
-    buildShape({
-      id: takeId(counter),
-      name: 'CoverStripe',
-      x: 0,
-      y: 0,
-      w: 240_000,
-      h: SLIDE_H,
-      fillHex: palette.primary,
-      padX: 0,
-      padY: 0,
-    })
-  )
-  shapes.push(
-    buildShape({
-      id: takeId(counter),
-      name: 'CoverAccentPill',
-      x: 960_000,
-      y: 1_550_000,
-      w: 1_100_000,
-      h: 85_000,
-      geom: 'roundRect',
-      fillHex: palette.accent,
-      padX: 0,
-      padY: 0,
-    })
-  )
 
   if (slide.sectionLabel?.trim()) {
     shapes.push(
@@ -551,7 +501,7 @@ const renderCoverSlide = (
         id: takeId(counter),
         name: 'CoverTag',
         x: 960_000,
-        y: 1_120_000,
+        y: 1_320_000,
         w: 9_800_000,
         h: 360_000,
         paragraphs: [
@@ -660,22 +610,9 @@ const renderClosingSlide = (
   shapes.push(
     buildShape({
       id: takeId(counter),
-      name: 'ClosingTopBar',
-      x: 0,
-      y: 0,
-      w: SLIDE_W,
-      h: 110_000,
-      fillHex: palette.primary,
-      padX: 0,
-      padY: 0,
-    })
-  )
-  shapes.push(
-    buildShape({
-      id: takeId(counter),
       name: 'ClosingTitle',
       x: 1_200_000,
-      y: 2_100_000,
+      y: 2_250_000,
       w: 9_792_000,
       h: 1_200_000,
       paragraphs: [
@@ -700,7 +637,7 @@ const renderClosingSlide = (
         id: takeId(counter),
         name: 'ClosingSub',
         x: 1_600_000,
-        y: 3_420_000,
+        y: 3_560_000,
         w: 8_992_000,
         h: 900_000,
         paragraphs: [
@@ -717,20 +654,6 @@ const renderClosingSlide = (
       })
     )
   }
-  shapes.push(
-    buildShape({
-      id: takeId(counter),
-      name: 'ClosingAccent',
-      x: 5_296_000,
-      y: 4_550_000,
-      w: 1_600_000,
-      h: 72_000,
-      geom: 'roundRect',
-      fillHex: palette.accent,
-      padX: 0,
-      padY: 0,
-    })
-  )
   return shapes
 }
 
@@ -738,7 +661,8 @@ const renderSlideShapes = (
   slide: SlideItem,
   deck: SlideDeck,
   slideIdx: number,
-  palette: SlideThemePalette
+  palette: SlideThemePalette,
+  slideImageRels: Array<{ img: SlideImageItem; rId?: string }> = []
 ): { xml: string; bgHex: string } => {
   const counter: ShapeCounter = { nextId: 2 }
 
@@ -1397,6 +1321,242 @@ const renderSlideShapes = (
       break
     }
 
+    case 'chart': {
+      const chart = slide.chart
+      const takeaways = (slide.bullets ?? []).slice(0, 5)
+      if (chart && chart.categories.length > 0 && chart.series.length > 0) {
+        const hasTakeaways = takeaways.length > 0
+        const chartW = hasTakeaways ? 6_900_000 : 10_832_000
+        shapes.push(
+          ...buildPptxChartShapes({
+            chart,
+            x: 680_000,
+            y: contentTop + 50_000,
+            w: chartW,
+            h: contentH - 110_000,
+            palette,
+            cardFillHex: boxStyle.fillHex,
+            cardLineHex: boxStyle.lineHex,
+            takeId: () => takeId(counter),
+          })
+        )
+        if (hasTakeaways) {
+          shapes.push(
+            buildShape({
+              id: takeId(counter),
+              name: 'ChartTakeaways',
+              x: 7_820_000,
+              y: contentTop + 50_000,
+              w: 3_692_000,
+              h: contentH - 110_000,
+              geom: 'roundRect',
+              fillHex: palette.surfaceAlt,
+              lineHex: boxStyle.lineHex,
+              paragraphs: takeaways.map((b) => ({
+                text: b,
+                bulletPrefix: '▸ ',
+                fontSizePt: 13.5,
+                colorHex: palette.text,
+                align: mapAlign(slide.style?.align),
+                highlightPrefixBold: true,
+                lineSpacingPct: 128,
+                spaceAfterPt: 10,
+              })),
+              padX: 200_000,
+              padY: 200_000,
+            })
+          )
+        }
+        break
+      }
+      break
+    }
+
+    case 'image_text': {
+      const imgs: Array<{ img: SlideImageItem; rId?: string }> = (
+        slideImageRels.length > 0
+          ? slideImageRels
+          : (slide.images ?? []).map((img): { img: SlideImageItem; rId?: string } => ({ img }))
+      ).slice(0, 2)
+      const pos = slide.imagePosition ?? 'right'
+      const areaX = 680_000
+      const areaY = contentTop + 50_000
+      const areaW = 10_832_000
+      const areaH = contentH - 110_000
+      const gap = 260_000
+
+      let textBox = { x: areaX, y: areaY, w: Math.round(areaW * 0.48), h: areaH }
+      let imgBox = {
+        x: areaX + Math.round(areaW * 0.48) + gap,
+        y: areaY,
+        w: areaW - Math.round(areaW * 0.48) - gap,
+        h: areaH,
+      }
+      if (pos === 'left') {
+        imgBox = { x: areaX, y: areaY, w: Math.round(areaW * 0.48), h: areaH }
+        textBox = {
+          x: areaX + Math.round(areaW * 0.48) + gap,
+          y: areaY,
+          w: areaW - Math.round(areaW * 0.48) - gap,
+          h: areaH,
+        }
+      } else if (pos === 'top') {
+        imgBox = { x: areaX, y: areaY, w: areaW, h: Math.round(areaH * 0.56) }
+        textBox = {
+          x: areaX,
+          y: areaY + Math.round(areaH * 0.56) + 180_000,
+          w: areaW,
+          h: areaH - Math.round(areaH * 0.56) - 180_000,
+        }
+      }
+
+      const cards = (slide.cards ?? []).slice(0, 3)
+      const bullets = (slide.bullets ?? []).slice(0, 5)
+      if (cards.length > 0 && pos !== 'top') {
+        const cardGap = 140_000
+        const ch = Math.floor((textBox.h - cardGap * (cards.length - 1)) / cards.length)
+        cards.forEach((card, cIdx) => {
+          shapes.push(
+            buildShape({
+              id: takeId(counter),
+              name: `ImgTextCard${cIdx + 1}`,
+              x: textBox.x,
+              y: textBox.y + cIdx * (ch + cardGap),
+              w: textBox.w,
+              h: ch,
+              geom: 'roundRect',
+              fillHex: boxStyle.fillHex,
+              lineHex: boxStyle.lineHex,
+              paragraphs: [
+                ...(card.title
+                  ? [
+                      {
+                        text: card.title,
+                        bold: true,
+                        fontSizePt: 14,
+                        colorHex: palette.primary,
+                        spaceAfterPt: 4,
+                      },
+                    ]
+                  : []),
+                ...(card.body
+                  ? [
+                      {
+                        text: card.body,
+                        fontSizePt: 12.5,
+                        colorHex: palette.text,
+                        lineSpacingPct: 124,
+                      },
+                    ]
+                  : []),
+              ],
+              padX: 180_000,
+              padY: 130_000,
+            })
+          )
+        })
+      } else {
+        shapes.push(
+          buildShape({
+            id: takeId(counter),
+            name: 'ImgTextBody',
+            x: textBox.x,
+            y: textBox.y,
+            w: textBox.w,
+            h: textBox.h,
+            geom: 'roundRect',
+            fillHex: boxStyle.fillHex,
+            lineHex: boxStyle.lineHex,
+            paragraphs:
+              bullets.length > 0
+                ? bullets.map((b) => ({
+                    text: b,
+                    bulletPrefix: '● ',
+                    fontSizePt: 14.5,
+                    colorHex: palette.text,
+                    align: mapAlign(slide.style?.align),
+                    highlightPrefixBold: true,
+                    lineSpacingPct: 128,
+                    spaceAfterPt: 10,
+                  }))
+                : [{ text: slide.subtitle || slide.title, fontSizePt: 15, colorHex: palette.text }],
+            padX: 220_000,
+            padY: 190_000,
+          })
+        )
+      }
+
+      if (imgs.length > 0) {
+        const imgCount = imgs.length
+        const imgGap = 160_000
+        const slotW = Math.floor((imgBox.w - imgGap * (imgCount - 1)) / imgCount)
+        imgs.forEach(({ img, rId }, iIdx) => {
+          const sx = imgBox.x + iIdx * (slotW + imgGap)
+          const hasCap = Boolean(img.caption?.trim())
+          const picH = hasCap ? imgBox.h - 320_000 : imgBox.h
+          if (rId) {
+            shapes.push(
+              buildPptxPicShape({
+                id: takeId(counter),
+                name: `SlideImage${iIdx + 1}`,
+                rId,
+                x: sx,
+                y: imgBox.y,
+                w: slotW,
+                h: picH,
+              })
+            )
+          } else {
+            shapes.push(
+              buildShape({
+                id: takeId(counter),
+                name: `SlideImagePlaceholder${iIdx + 1}`,
+                x: sx,
+                y: imgBox.y,
+                w: slotW,
+                h: picH,
+                geom: 'roundRect',
+                fillHex: palette.surfaceAlt,
+                lineHex: palette.border,
+                paragraphs: [
+                  {
+                    text: img.caption || '图片素材',
+                    fontSizePt: 13,
+                    colorHex: palette.muted,
+                    align: 'ctr',
+                  },
+                ],
+                anchor: 'ctr',
+              })
+            )
+          }
+          if (hasCap && img.caption) {
+            shapes.push(
+              buildShape({
+                id: takeId(counter),
+                name: `SlideImageCap${iIdx + 1}`,
+                x: sx,
+                y: imgBox.y + picH + 40_000,
+                w: slotW,
+                h: 260_000,
+                paragraphs: [
+                  {
+                    text: img.caption,
+                    fontSizePt: 11,
+                    colorHex: palette.muted,
+                    align: 'ctr',
+                  },
+                ],
+                padX: 20_000,
+                padY: 0,
+              })
+            )
+          }
+        })
+      }
+      break
+    }
+
     case 'bullets':
     default: {
       const bullets = (slide.bullets ?? []).slice(0, 7)
@@ -1504,7 +1664,7 @@ const buildNotesSlideXml = (
   <p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>
 </p:notes>`
 
-const buildPptxContentTypes = (slides: SlideItem[]): string => {
+const buildPptxContentTypes = (slides: SlideItem[], hasPng: boolean, hasJpeg: boolean): string => {
   const slideOverrides = slides
     .map(
       (s, idx) =>
@@ -1517,7 +1677,9 @@ const buildPptxContentTypes = (slides: SlideItem[]): string => {
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>${
+    hasPng ? '\n  <Default Extension="png" ContentType="image/png"/>' : ''
+  }${hasJpeg ? '\n  <Default Extension="jpeg" ContentType="image/jpeg"/>' : ''}
   <Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>
   <Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>
   <Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/>
@@ -1663,7 +1825,10 @@ const buildAppPropsXml = (
 </Properties>`
 
 /** 将结构化 SlideDeck 编译为 16:9 宽屏 ISO/IEC 29500 `.pptx` 字节流 */
-export const buildPptxBytes = (deck: SlideDeck): Uint8Array => {
+export const buildPptxBytes = (
+  deck: SlideDeck,
+  resolvedImages: Record<string, ResolvedSlideImage> = {}
+): Uint8Array => {
   const palette = SLIDE_THEMES[deck.theme] ?? SLIDE_THEMES.ocean_pro
   const slides: SlideItem[] =
     deck.slides.length > 0
@@ -1678,8 +1843,12 @@ export const buildPptxBytes = (deck: SlideDeck): Uint8Array => {
         ]
   const safeDeck: SlideDeck = { ...deck, slides }
 
-  const entries: Record<string, string> = {
-    '[Content_Types].xml': buildPptxContentTypes(slides),
+  let hasPng = false
+  let hasJpeg = false
+  let mediaSeq = 1
+  const mediaKeyToFile = new Map<string, string>()
+
+  const entries: Record<string, string | Uint8Array> = {
     '_rels/.rels': buildPptxRootRels(),
     'docProps/core.xml': buildCorePropsXml(
       safeDeck.title || '演示文稿',
@@ -1716,12 +1885,41 @@ export const buildPptxBytes = (deck: SlideDeck): Uint8Array => {
   slides.forEach((slide, idx) => {
     const num = idx + 1
     const slidePalette = resolveSlidePalette(safeDeck.theme, slide.style)
-    const { xml, bgHex } = renderSlideShapes(slide, safeDeck, idx, slidePalette)
-    entries[`ppt/slides/slide${num}.xml`] = buildSlideXml(xml, bgHex)
-    const notes = slide.notes?.trim()
     const slideRels: string[] = [
       `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>`,
     ]
+    let nextImageRelNum = 3
+    const slideImageRels: Array<{ img: SlideImageItem; rId?: string }> = []
+    for (const img of slide.images ?? []) {
+      const key = getSlideImageCacheKey(img)
+      const resolved = key && Object.hasOwn(resolvedImages, key) ? resolvedImages[key] : undefined
+      if (resolved && key) {
+        let filename = mediaKeyToFile.get(key)
+        if (!filename) {
+          filename = `image${mediaSeq}.${resolved.ext}`
+          mediaSeq += 1
+          mediaKeyToFile.set(key, filename)
+          entries[`ppt/media/${filename}`] = resolved.bytes
+          if (resolved.ext === 'png') {
+            hasPng = true
+          } else {
+            hasJpeg = true
+          }
+        }
+        const rId = `rId${nextImageRelNum}`
+        nextImageRelNum += 1
+        slideRels.push(
+          `<Relationship Id="${rId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${filename}"/>`
+        )
+        slideImageRels.push({ img, rId })
+      } else {
+        slideImageRels.push({ img })
+      }
+    }
+
+    const { xml, bgHex } = renderSlideShapes(slide, safeDeck, idx, slidePalette, slideImageRels)
+    entries[`ppt/slides/slide${num}.xml`] = buildSlideXml(xml, bgHex)
+    const notes = slide.notes?.trim()
     if (notes) {
       slideRels.push(
         `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/notesSlide${num}.xml"/>`
@@ -1741,12 +1939,23 @@ export const buildPptxBytes = (deck: SlideDeck): Uint8Array => {
 </Relationships>`
   })
 
+  entries['[Content_Types].xml'] = buildPptxContentTypes(slides, hasPng, hasJpeg)
+
   return packZipEntries(entries)
 }
 
-export const buildPptxBlob = (deck: SlideDeck): Blob => {
-  const bytes = buildPptxBytes(deck)
+export const buildPptxBlob = (
+  deck: SlideDeck,
+  resolvedImages?: Record<string, ResolvedSlideImage>
+): Blob => {
+  const bytes = buildPptxBytes(deck, resolvedImages)
   return new Blob([Uint8Array.from(bytes)], { type: PPTX_MIME })
+}
+
+/** 异步解析会话图片附件并生成完整含图 `.pptx` Blob */
+export const buildPptxBlobAsync = async (deck: SlideDeck): Promise<Blob> => {
+  const resolvedImages = await resolveDeckImageAssets(deck)
+  return buildPptxBlob(deck, resolvedImages)
 }
 
 const phrasingToText = (nodes: PhrasingContent[]): string =>
@@ -2017,9 +2226,90 @@ const VALID_LAYOUTS = new Set<SlideLayout>([
   'table',
   'timeline',
   'quote',
+  'chart',
+  'image_text',
   'custom',
   'closing',
 ])
+
+const VALID_CHART_TYPES = new Set<SlideChartType>(['bar', 'hbar', 'line', 'pie'])
+
+const normalizeChartSpec = (raw: unknown): SlideChartSpec | undefined => {
+  if (typeof raw !== 'object' || raw === null) {
+    return undefined
+  }
+  const co = raw as Record<string, unknown>
+  const rawType = asString(co.chartType, 'bar') as SlideChartType
+  const chartType: SlideChartType = VALID_CHART_TYPES.has(rawType) ? rawType : 'bar'
+  const categories = asStringArray(co.categories)
+  const series: SlideChartSeries[] = Array.isArray(co.series)
+    ? co.series
+        .map((entry, idx): SlideChartSeries | null => {
+          if (typeof entry !== 'object' || entry === null) {
+            return null
+          }
+          const se = entry as Record<string, unknown>
+          const values = Array.isArray(se.values)
+            ? se.values.map((v) => {
+                const n = Number(v)
+                return Number.isFinite(n) ? n : 0
+              })
+            : []
+          if (values.length === 0) {
+            return null
+          }
+          const color = normalizeHexColor(se.color)
+          return {
+            name: asString(se.name, `系列 ${idx + 1}`),
+            values,
+            ...(color ? { color } : {}),
+          }
+        })
+        .filter((item): item is SlideChartSeries => item !== null)
+    : []
+  if (categories.length === 0 || series.length === 0) {
+    return undefined
+  }
+  const unit = asString(co.unit)
+  return {
+    chartType,
+    categories,
+    series,
+    ...(unit ? { unit } : {}),
+    ...(typeof co.showValues === 'boolean' ? { showValues: co.showValues } : {}),
+  }
+}
+
+const normalizeSlideImages = (raw: unknown): SlideImageItem[] | undefined => {
+  if (!Array.isArray(raw)) {
+    return undefined
+  }
+  const images = raw
+    .map((entry): SlideImageItem | null => {
+      if (typeof entry !== 'object' || entry === null) {
+        return null
+      }
+      const io = entry as Record<string, unknown>
+      const fileId = asString(io.fileId) || undefined
+      const dataUrl =
+        typeof io.dataUrl === 'string' && io.dataUrl.startsWith('data:image/')
+          ? io.dataUrl
+          : undefined
+      if (!fileId && !dataUrl) {
+        return null
+      }
+      const caption = asString(io.caption) || undefined
+      const fit = io.fit === 'contain' ? 'contain' : 'cover'
+      return {
+        ...(fileId ? { fileId } : {}),
+        ...(dataUrl ? { dataUrl } : {}),
+        ...(caption ? { caption } : {}),
+        fit,
+      }
+    })
+    .filter((item): item is SlideImageItem => item !== null)
+  return images.length > 0 ? images : undefined
+}
 
 const VALID_CARD_STYLES = new Set<SlideCardStyle>(['solid', 'outlined', 'soft', 'minimal'])
 const VALID_BLOCK_KINDS = new Set<SlideCustomBlockKind>(['card', 'stat', 'callout', 'text', 'list'])
@@ -2243,6 +2533,19 @@ export const normalizeSlideItem = (
     }
   }
 
+  const chart = normalizeChartSpec(s.chart)
+  if (chart) {
+    item.chart = chart
+  }
+
+  const images = normalizeSlideImages(s.images)
+  if (images) {
+    item.images = images
+  }
+  if (s.imagePosition === 'left' || s.imagePosition === 'top' || s.imagePosition === 'right') {
+    item.imagePosition = s.imagePosition
+  }
+
   const blocks = normalizeCustomBlocks(s.blocks)
   if (blocks) {
     item.blocks = blocks
@@ -2274,14 +2577,15 @@ export const normalizeSlideDeck = (
     .filter((s): s is SlideItem => s !== null)
 
   if (slides.length === 0) {
-    return markdownToSlideDeck(`# ${title}\n\n${subtitle}`, { title, theme })
+    return auditAndFixSlideDeck(markdownToSlideDeck(`# ${title}\n\n${subtitle}`, { title, theme }))
+      .deck
   }
 
-  return {
+  return auditAndFixSlideDeck({
     title,
     subtitle: subtitle || undefined,
     author: 'my-whale',
     theme,
     slides,
-  }
+  }).deck
 }

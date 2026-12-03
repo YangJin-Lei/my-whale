@@ -1,5 +1,6 @@
 import type { TranslationMessage } from '../../i18n/index.js'
 import type { ApiErrorKind } from '../api/client.js'
+import type { SessionOfficeArtifact } from '../office/types.js'
 import type { SessionPersona } from '../persona/types.js'
 import type {
   ChatModel,
@@ -172,6 +173,10 @@ export type Session = {
   personaNotices?: PersonaNotice[]
   /** 分档上下文压缩状态（只裁剪请求历史，不删除本地原文） */
   compaction?: SessionCompaction
+  /** 当前会话专属的 PPT / Word 文档目录及编辑状态 */
+  officeArtifacts?: SessionOfficeArtifact[]
+  /** 从当前会话目录中显式移除的文档 ID（防止刷新后从历史消息自动复活） */
+  officeArtifactDeletedIds?: string[]
   /** 桌宠聊天室保存的会话元数据；存在时主界面继续按多桌宠群聊方式回复 */
   petRoom?: {
     roomId: string

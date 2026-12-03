@@ -1,7 +1,8 @@
 import { strFromU8, unzipSync } from 'fflate'
-import { describe, expect, it } from 'vitest'
-import { parseDocxBytes, parsePptxBytes } from '../../../capabilities/formats.js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { parseDocxBytes, parsePptxBytes, parseXlsxBytes } from '../../../capabilities/formats.js'
 import { isValidAnchorRect } from '../../../components/base/anchored.js'
+import type { AssistantMessage, Session } from '../../chat/types.js'
 import { buildDocxBytes, extractDocTitleFromMarkdown } from '../docxGenerator.js'
 import { buildOfficeTurnHint, buildSystemPrompt, DEFAULT_IDENTITY } from '../../persona/prompt.js'
 import {
@@ -10,6 +11,14 @@ import {
   normalizeSlideDeck,
   normalizeSlideItem,
 } from '../pptxGenerator.js'
+import { resolveDeckImageAssets } from '../pptxImages.js'
+import {
+  extractArtifactsFromAssistantMessage,
+  extractSessionOfficeArtifacts,
+  hashOfficeSource,
+} from '../sessionArtifacts.js'
+import { PPTX_DESIGN_SKILL, XLSX_DESIGN_SKILL } from '../skills/index.js'
+import { auditAndFixSlideDeck } from '../slideAudit.js'
 import {
   SLIDE_THEMES,
   WORD_THEMES,
@@ -17,6 +26,12 @@ import {
   type SlideThemeId,
   type WordThemeId,
 } from '../types.js'
+import {
+  buildCsvText,
+  buildXlsxBytes,
+  evaluateSheetFormulas,
+  parseWorkbookFromCodeBlock,
+} from '../xlsxGenerator.js'
 
 const SAMPLE_DOCX_MARKDOWN = `# 季度技术架构评审报告 <Phase 1>
 
@@ -51,6 +66,10 @@ export const ping = (): string => "ok & ready <1ms>"
 `
 
 describe('Word (.docx) OOXML Generator', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
   it('extracts title cleanly from markdown', () => {
     expect(extractDocTitleFromMarkdown(SAMPLE_DOCX_MARKDOWN)).toBe('季度技术架构评审报告 <Phase 1>')
     expect(extractDocTitleFromMarkdown('普通段落文本内容', '默认')).toBe('普通段落文本内容')
@@ -318,16 +337,296 @@ describe('PowerPoint (.pptx) OOXML Generator', () => {
     expect(sysPrompt).not.toContain('pptx-deck')
     expect(sysPrompt).not.toContain('word-doc')
 
-    const pptHint = buildOfficeTurnHint('你会做ppt吗')
+    const pptHint = buildOfficeTurnHint('你会做ppt吗', '', [
+      { id: 'img-1', name: 'tool-photo.png' },
+    ])
     expect(pptHint).toContain('pptx-deck')
-    expect(pptHint).toContain('word-doc')
+    expect(pptHint).toContain('PPTX Design Skill')
+    expect(pptHint).toContain('img-1')
+    expect(pptHint).not.toContain('excel-book')
     expect(pptHint).toContain('绝对不要自称无法生成文件')
     expect(buildOfficeTurnHint('帮我生成Word方案')).toContain('word-doc')
+    const excelHint = buildOfficeTurnHint('帮我做一份季度预算 Excel 表格')
+    expect(excelHint).toContain('excel-book')
+    expect(excelHint).toContain('XLSX Design Skill')
     expect(buildOfficeTurnHint('你好')).toBe('')
     expect(buildOfficeTurnHint('今天天气怎么样')).toBe('')
     expect(buildOfficeTurnHint('封面加个姓名', '帮我生成一份年度总结 PPT')).toContain('pptx-deck')
 
     expect(isValidAnchorRect({ width: 0, height: 0 })).toBe(false)
     expect(isValidAnchorRect({ width: 24, height: 24 })).toBe(true)
+  })
+
+  it('extracts per-session office artifacts, skips streaming, and isolates sessions on switch', async () => {
+    const mem = new Map<string, string>()
+    vi.stubGlobal('__API_ORIGIN__', 'https://api.deepseek.com')
+    vi.stubGlobal('window', {
+      matchMedia: () => ({
+        matches: false,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }),
+      localStorage: {
+        getItem: (k: string) => mem.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          mem.set(k, v)
+        },
+        removeItem: (k: string) => {
+          mem.delete(k)
+        },
+      },
+    })
+    const {
+      openOfficePreview,
+      resetOfficePreviewForSession,
+      syncOfficePreviewFromSession,
+      useOfficeStudio,
+    } = await import('../../../components/office/officeStudioState.js')
+
+    const pptJson = JSON.stringify({
+      title: '会话A产品规划',
+      theme: 'ocean_pro',
+      slides: [{ layout: 'cover', title: '封面' }],
+    })
+    const nestedWordMd = [
+      '# 会话A方案文档',
+      '',
+      '````markdown',
+      '# nested',
+      '````',
+      '',
+      '正文内容。',
+    ].join('\n')
+
+    const streamingMsg: AssistantMessage = {
+      id: 'msg-streaming',
+      role: 'assistant',
+      createdAt: 1000,
+      model: 'deepseek-flash',
+      prefix: false,
+      status: 'streaming',
+      blocks: [
+        {
+          type: 'text',
+          text: `\`\`\`pptx-deck\n${pptJson}\n\`\`\``,
+        },
+      ],
+    }
+    expect(extractArtifactsFromAssistantMessage(streamingMsg)).toEqual([])
+
+    const doneMsg: AssistantMessage = {
+      id: 'msg-done',
+      role: 'assistant',
+      createdAt: 2000,
+      model: 'deepseek-flash',
+      prefix: false,
+      status: 'done',
+      blocks: [
+        {
+          type: 'text',
+          text: [
+            `\`\`\`pptx-deck\n${pptJson}\n\`\`\``,
+            '',
+            `\`\`\`\`\`word-doc\n${nestedWordMd}\n\`\`\`\`\``,
+          ].join('\n'),
+        },
+      ],
+    }
+
+    const extracted = extractArtifactsFromAssistantMessage(doneMsg)
+    expect(extracted).toHaveLength(2)
+    expect(extracted[0]?.kind).toBe('ppt')
+    expect(extracted[0]?.title).toBe('会话A产品规划')
+    expect(extracted[0]?.sourceHash).toBe(hashOfficeSource('ppt', pptJson))
+    expect(extracted[1]?.kind).toBe('word')
+    expect(extracted[1]?.title).toBe('会话A方案文档')
+    expect(extracted[1]?.sourceHash).toBe(hashOfficeSource('word', nestedWordMd))
+
+    const sessionA: Session = {
+      id: 'session-a',
+      title: '会话 A',
+      createdAt: 1000,
+      updatedAt: 2000,
+      messages: [doneMsg],
+      officeArtifacts: [
+        {
+          id: 'msg:msg-done:0',
+          kind: 'ppt',
+          title: '会话A已精修版PPT',
+          createdAt: 2000,
+          updatedAt: 9999,
+          sourceHash: hashOfficeSource('ppt', pptJson),
+          deck: {
+            title: '会话A已精修版PPT',
+            theme: 'tech_dark',
+            slides: [{ id: 's1', layout: 'cover', title: '精修封面' }],
+          },
+        },
+      ],
+      officeArtifactDeletedIds: ['msg:msg-done:1'],
+    }
+    const sessionB: Session = {
+      id: 'session-b',
+      title: '会话 B',
+      createdAt: 3000,
+      updatedAt: 3000,
+      messages: [],
+    }
+
+    const aArtifacts = extractSessionOfficeArtifacts(sessionA)
+    expect(aArtifacts).toHaveLength(1)
+    expect(aArtifacts[0]?.title).toBe('会话A已精修版PPT')
+    expect(extractSessionOfficeArtifacts(sessionB)).toHaveLength(0)
+
+    syncOfficePreviewFromSession(sessionA)
+    openOfficePreview()
+    expect(useOfficeStudio.getState().open).toBe(true)
+    expect(useOfficeStudio.getState().sessionId).toBe('session-a')
+    expect(useOfficeStudio.getState().artifacts).toHaveLength(1)
+    expect(useOfficeStudio.getState().deck.title).toBe('会话A已精修版PPT')
+
+    resetOfficePreviewForSession('session-b')
+    syncOfficePreviewFromSession(sessionB)
+    expect(useOfficeStudio.getState().open).toBe(false)
+    expect(useOfficeStudio.getState().sessionId).toBe('session-b')
+    expect(useOfficeStudio.getState().artifacts).toHaveLength(0)
+    expect(useOfficeStudio.getState().deck.title).not.toBe('会话A已精修版PPT')
+  })
+
+  it('audits slide layout quality, embeds PNG images & charts into PPTX, and builds formula-evaluated XLSX', async () => {
+    expect(PPTX_DESIGN_SKILL).not.toMatch(/^---/)
+    expect(PPTX_DESIGN_SKILL.length).toBeLessThan(4000)
+    expect(XLSX_DESIGN_SKILL).not.toMatch(/^---/)
+    expect(XLSX_DESIGN_SKILL.length).toBeLessThan(3500)
+
+    const audited = auditAndFixSlideDeck({
+      title: '质检测试',
+      theme: 'ocean_pro',
+      slides: [
+        { id: 's1', layout: 'cover', title: '年度技术总结报告。' },
+        {
+          id: 's2',
+          layout: 'bullets',
+          title: '一、模块进展。',
+          bullets: ['性能：P99下降30%', '稳定：可用率99.9%'],
+        },
+        {
+          id: 's3',
+          layout: 'bullets',
+          title: '二、架构演进',
+          bullets: ['缓存：命中率提升', '安全：本地加密', '扩展：插件解耦'],
+        },
+        {
+          id: 's4',
+          layout: 'bullets',
+          title: '三、下季计划',
+          bullets: ['交付：上线V2', '成本：压缩Token'],
+        },
+        {
+          id: 's5',
+          layout: 'custom',
+          title: '自定义',
+          blocks: [
+            { kind: 'card', x: 5, y: 10, w: 60, h: 40, title: 'A' },
+            { kind: 'card', x: 10, y: 20, w: 120, h: 35, title: 'B' },
+          ],
+        },
+      ],
+    })
+    expect(audited.deck.slides[0]?.title).toBe('年度技术总结报告')
+    expect(audited.deck.slides[2]?.layout).toBe('cards')
+    const customBlocks = audited.deck.slides[4]?.blocks ?? []
+    expect(customBlocks[1].w).toBeLessThanOrEqual(100)
+    expect(customBlocks[1].y).toBeGreaterThanOrEqual(customBlocks[0].y + customBlocks[0].h)
+
+    // 1x1 transparent PNG dataUrl
+    const tinyPngDataUrl =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+    const richDeck: SlideDeck = {
+      title: '图文与图表验证',
+      theme: 'tech_dark',
+      slides: [
+        {
+          id: 'c1',
+          layout: 'chart',
+          title: '季度营收趋势',
+          chart: {
+            chartType: 'bar',
+            categories: ['Q1', 'Q2', 'Q3'],
+            series: [{ name: '营收', values: [120, 185, 240] }],
+            unit: '万',
+          },
+          bullets: ['持续增长：Q3 同比翻倍'],
+        },
+        {
+          id: 'i1',
+          layout: 'image_text',
+          title: '现场工具实拍',
+          images: [{ dataUrl: tinyPngDataUrl, caption: '实拍图' }],
+          bullets: ['要点一：无刷机身安全规范'],
+        },
+      ],
+    }
+    const resolvedImages = await resolveDeckImageAssets(richDeck)
+    expect(Object.keys(resolvedImages)).toHaveLength(1)
+    const pptxBytes = buildPptxBytes(richDeck, resolvedImages)
+    const pptxZip = unzipSync(pptxBytes)
+    expect(pptxZip['ppt/media/image1.png']).toBeDefined()
+    expect(strFromU8(pptxZip['[Content_Types].xml'])).toContain('Extension="png"')
+    expect(strFromU8(pptxZip['ppt/slides/slide2.xml'])).toContain('<p:pic>')
+    const parsedPptxText = parsePptxBytes(pptxBytes)
+    expect(parsedPptxText).toContain('季度营收趋势')
+    expect(parsedPptxText).toContain('现场工具实拍')
+
+    const excelJson = JSON.stringify({
+      title: '季度预算表',
+      theme: 'emerald_finance',
+      sheets: [
+        {
+          name: '预算明细',
+          headers: ['部门', 'Q1', 'Q2', '合计', '达标'],
+          rows: [
+            [
+              '研发',
+              { v: 100, input: true },
+              { v: 150, input: true },
+              '=SUM(B2:C2)',
+              '=IF(D2>200,"是","否")',
+            ],
+            ['合计', '=SUM(B2:B2)', '=SUM(C2:C2)', '=SUM(D2:D2)', ''],
+          ],
+          columnFormats: ['general', 'currency', 'currency', 'currency', 'general'],
+          totalRowIndices: [1],
+        },
+      ],
+    })
+    const wb = parseWorkbookFromCodeBlock(excelJson)
+    const evaluated = evaluateSheetFormulas(wb.sheets[0], wb.sheets)
+    expect(evaluated[0][3].numericValue).toBe(250)
+    expect(evaluated[0][3].display).toBe('¥250.00')
+    expect(evaluated[0][4].display).toBe('是')
+    expect(evaluated[1][3].numericValue).toBe(250)
+
+    const xlsxBytes = buildXlsxBytes(wb)
+    const xlsxZip = unzipSync(xlsxBytes)
+    expect(strFromU8(xlsxZip['xl/worksheets/sheet1.xml'])).toContain('<f>SUM(B2:C2)</f>')
+    const parsedXlsxText = parseXlsxBytes(xlsxBytes)
+    expect(parsedXlsxText).toContain('预算明细')
+    expect(parsedXlsxText).toContain('250')
+    expect(buildCsvText(wb.sheets[0], wb.sheets)).toContain('¥250.00')
+
+    const excelMsg: AssistantMessage = {
+      id: 'msg-excel',
+      role: 'assistant',
+      createdAt: 4000,
+      model: 'deepseek-flash',
+      prefix: false,
+      status: 'done',
+      blocks: [{ type: 'text', text: `\`\`\`excel-book\n${excelJson}\n\`\`\`` }],
+    }
+    const excelArtifacts = extractArtifactsFromAssistantMessage(excelMsg)
+    expect(excelArtifacts).toHaveLength(1)
+    expect(excelArtifacts[0]?.kind).toBe('excel')
+    expect(excelArtifacts[0]?.title).toBe('季度预算表')
   })
 })

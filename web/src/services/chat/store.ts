@@ -40,6 +40,8 @@ import {
 import { selectMemories } from '../memory/select.js'
 import { initMemories, markMemoriesUsed, useMemoryStore } from '../memory/store.js'
 import type { Memory } from '../memory/types.js'
+import { extractArtifactsFromAssistantMessage } from '../office/sessionArtifacts.js'
+import type { SessionOfficeArtifact } from '../office/types.js'
 import { DEFAULT_PERSONA_ID, MY_WHALE_ASSISTANT_ID } from '../persona/builtin.js'
 import { buildOfficeTurnHint, buildSystemPrompt } from '../persona/prompt.js'
 import { findPersona, initPersonas, toPersonaSnapshot, usePersonaStore } from '../persona/store.js'
@@ -1637,6 +1639,65 @@ registerLocalMemorySink((sessionId, contents) => {
   }
 })
 
+type OfficeAutoOpenListener = (sessionId: string, artifactId: string) => void
+
+let officeAutoOpenListener: OfficeAutoOpenListener | null = null
+
+/** 注册助手生成完成 PPT / Word 后的自动预览回调（解耦 UI 状态，避免循环依赖） */
+export const registerOfficeAutoOpenListener = (listener: OfficeAutoOpenListener | null) => {
+  officeAutoOpenListener = listener
+}
+
+/** 新增或更新单个会话内保存的文档产物；仅写入当前会话对象，绝不跨会话共享 */
+export const upsertSessionOfficeArtifacts = (
+  sessionId: string,
+  incoming: SessionOfficeArtifact[],
+  shouldPersist = true
+) => {
+  if (incoming.length === 0 || !getSession(sessionId)) {
+    return
+  }
+  const incomingById = new Map(incoming.map((item) => [item.id, item]))
+  updateSession(sessionId, (current) => {
+    const existing = current.officeArtifacts ?? []
+    const remaining = existing.filter((item) => !incomingById.has(item.id))
+    const nextDeleted = (current.officeArtifactDeletedIds ?? []).filter(
+      (id) => !incomingById.has(id)
+    )
+    return {
+      ...current,
+      officeArtifacts: [...incoming, ...remaining],
+      ...(nextDeleted.length > 0
+        ? { officeArtifactDeletedIds: nextDeleted }
+        : { officeArtifactDeletedIds: undefined }),
+    }
+  })
+  if (shouldPersist) {
+    persist(sessionId)
+  }
+}
+
+/** 从当前会话目录中删除指定文档（若源于消息代码块则记录 tombstones 避免再次提取） */
+export const deleteSessionOfficeArtifact = (sessionId: string, artifactId: string) => {
+  if (!getSession(sessionId)) {
+    return
+  }
+  updateSession(sessionId, (current) => {
+    const nextArtifacts = (current.officeArtifacts ?? []).filter((item) => item.id !== artifactId)
+    const prevDeleted = current.officeArtifactDeletedIds ?? []
+    const nextDeleted =
+      artifactId.startsWith('msg:') && !prevDeleted.includes(artifactId)
+        ? [...prevDeleted, artifactId]
+        : prevDeleted
+    return {
+      ...current,
+      officeArtifacts: nextArtifacts,
+      ...(nextDeleted.length > 0 ? { officeArtifactDeletedIds: nextDeleted } : {}),
+    }
+  })
+  persist(sessionId)
+}
+
 export const extractSessionNow = async (sessionId: string): Promise<number> => {
   const session = getSession(sessionId)
   if (!session) {
@@ -1899,8 +1960,25 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           })
           .filter(Boolean)
           .join('\n')
+        const sessionImageMap = new Map<string, { id: string; name: string }>()
+        for (const msg of activeHistory) {
+          if (msg.role === 'user') {
+            for (const f of msg.files) {
+              if (f.isImage && !sessionImageMap.has(f.id)) {
+                sessionImageMap.set(f.id, { id: f.id, name: f.name })
+              }
+            }
+          }
+        }
+        for (const f of prepared.question.files) {
+          if (f.isImage && !sessionImageMap.has(f.id)) {
+            sessionImageMap.set(f.id, { id: f.id, name: f.name })
+          }
+        }
         const officeHintBlock = !prepared.prefix
-          ? buildOfficeTurnHint(prepared.question.content, recentOfficeContext)
+          ? buildOfficeTurnHint(prepared.question.content, recentOfficeContext, [
+              ...sessionImageMap.values(),
+            ])
           : ''
         const tailBlocks = [recallBlock, recordsBlock, memoryBlock, officeHintBlock]
           .filter(Boolean)
@@ -2017,6 +2095,11 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
     streamFlushes.delete(sessionId)
     cancelAnimationFrame(frame)
     updateReply(sessionId, reply)
+    const generatedArtifacts =
+      reply.status === 'done' ? extractArtifactsFromAssistantMessage(reply) : []
+    if (generatedArtifacts.length > 0) {
+      upsertSessionOfficeArtifacts(sessionId, generatedArtifacts, false)
+    }
     set((state) => ({
       streaming: Object.fromEntries(
         Object.entries(state.streaming).filter(([id]) => id !== sessionId)
@@ -2025,6 +2108,10 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
     persist(sessionId)
     debouncedRefreshBalance()
     if (reply.status === 'done') {
+      if (generatedArtifacts.length > 0 && get().activeId === sessionId) {
+        const latestArtifact = generatedArtifacts[generatedArtifacts.length - 1]
+        officeAutoOpenListener?.(sessionId, latestArtifact.id)
+      }
       const { voiceEnabled, voiceAutoPlay } = useSettings.getState()
       if (voiceEnabled && voiceAutoPlay) {
         const spokenText = reply.blocks
