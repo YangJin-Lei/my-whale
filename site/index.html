@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>my-whale — 本地优先 AI 全端工作台</title>
+    <title>my-whale</title>
     <meta
       name="description"
-      content="my-whale — 支持 DeepSeek 与自定义兼容 API 的全端 AI 工作台：对话直出 PPT / Word 右侧分屏工坊、三端本地缓存与检索、双层记忆、全量加密备份、多引擎语音、桌宠聊天室与 7 款 AI 小游戏。"
+      content="my-whale — 多端 AI 工作台：PPT / Word 右侧分屏工坊、三端本地缓存与检索、双层记忆、全量加密备份、多引擎语音、桌宠聊天室与 7 款 AI 小游戏。"
     />
     <link rel="icon" type="image/png" href="./assets/logo.png" />
     <style>
@@ -1031,15 +1031,12 @@
       <section class="hero">
         <img class="heroLogo" src="./assets/logo.png" alt="my-whale logo" />
         <h1>my-whale</h1>
-        <p class="heroSub">
-          本地优先的多端 AI 全能工作台：支持 DeepSeek 官方与自定义兼容 API，对话直出 PPT / Word 右侧分屏工坊、三端缓存省流、双层记忆、全量加密备份、多引擎语音、桌宠聊天室与 7 款 AI 小游戏。
-        </p>
         <div class="pillTags">
           <span class="pillTag">Web / iOS PWA</span>
-          <span class="pillTag">Android 原生</span>
+          <span class="pillTag">Android</span>
           <span class="pillTag">Windows / macOS</span>
           <span class="pillTag">PPT / Word 工坊</span>
-          <span class="pillTag">AES-256 全量加密备份</span>
+          <span class="pillTag">全量加密备份</span>
         </div>
         <div class="ctaGroup">
           <a class="btn btnPrimary" href="./app/">Web / iOS PWA 在线使用</a>
@@ -1149,66 +1146,64 @@
       </section>
 
       <section id="features" class="section">
-        <h2 class="sectionTitle">核心特性（v0.2.4）</h2>
-        <p class="sectionLead">专为多端日常生产力与可玩性打造，所有本地数据留在自己手中</p>
+        <h2 class="sectionTitle">核心特性</h2>
         <div class="grid">
           <div class="card">
             <div class="cardIcon">📊</div>
             <h3>PPT / Word 工坊与右侧分屏</h3>
-            <p>对话直出 .pptx / .docx 文件卡片，右侧分屏 16:9 实时预览，11 种版式（含自由区块）与 AI 单页秒改 + 撤销。</p>
+            <p>对话直出 .pptx / .docx 文件卡片，右侧分屏 16:9 实时预览，11 种版式与 AI 单页修改 + 撤销。</p>
           </div>
           <div class="card">
             <div class="cardIcon">🔌</div>
-            <h3>官方 + 自定义多厂商 API</h3>
-            <p>支持 DeepSeek 官方与 OpenAI / Anthropic 兼容第三方 API 一键验证切换，内置实时余额与官网用量监控。</p>
+            <h3>多模型接口与余额监控</h3>
+            <p>支持 DeepSeek 官方与 OpenAI / Anthropic 兼容接口切换，实时余额与用量直达。</p>
           </div>
           <div class="card">
             <div class="cardIcon">🧠</div>
-            <h3>双层记忆与同会话微调人设</h3>
-            <p>全局记忆 + 单会话局部隔离记忆 + 无痕模式 + 后台自动提炼；支持同会话随时微调助手头像与语气。</p>
+            <h3>双层记忆与同会话微调</h3>
+            <p>全局记忆 + 单会话局部隔离 + 无痕会话 + 后台提炼；同会话随时微调助手头像与语气。</p>
           </div>
           <div class="card">
             <div class="cardIcon">🔐</div>
-            <h3>全量加密备份 & 硬件护钥</h3>
-            <p>ZIP 完整迁移会话、PDF/DOCX 等附件原件、人设与桌宠，PBKDF2 + AES-256-GCM 加密 API Key；Android Keystore 保护。</p>
+            <h3>全量加密备份与 Keystore</h3>
+            <p>ZIP 完整迁移会话、PDF/DOCX 等附件原件、人设与桌宠，PBKDF2 + AES-256-GCM 加密保护。</p>
           </div>
           <div class="card">
             <div class="cardIcon">⚡</div>
-            <h3>三端本地缓存 & 分级压缩</h3>
-            <p>Node / Android Java / Rust 三端统一缓存代理与双轨联网搜索回退，轻/中/重分级上下文压缩护航 KV 缓存命中。</p>
+            <h3>三端缓存与分级压缩</h3>
+            <p>Node / Android / Rust 三端缓存代理与双轨联网检索回退，分级压缩保护 KV 前缀缓存。</p>
           </div>
           <div class="card">
             <div class="cardIcon">🔊</div>
-            <h3>多引擎语音（按需轻量）</h3>
-            <p>除默认与按需下载轻量本地语音外，内置科大讯飞 TTS 适配，填入三元组即可享每日 500 次免费高清朗读。</p>
+            <h3>多引擎语音</h3>
+            <p>支持官方语音、按需下载轻量本地语音（Sherpa-ONNX）与科大讯飞 TTS（免费日 500 次）。</p>
           </div>
           <div class="card">
             <div class="cardIcon">🐾</div>
-            <h3>多桌宠同屏与桌宠聊天室</h3>
-            <p>多只桌宠同屏互动并支持自定义精灵包，桌宠聊天室自然群聊支持 @宠物名，一键保存进主对话持续群聊。</p>
+            <h3>多桌宠同屏与聊天室</h3>
+            <p>多桌宠同屏互动与自定义精灵上传，桌宠聊天室群聊可保存进主对话持续互动。</p>
           </div>
           <div class="card">
             <div class="cardIcon">🎮</div>
-            <h3>7 款 AI 休闲对弈小游戏</h3>
-            <p>五子棋、象棋、斗地主、3D 麻将（听牌提示）、坦克动荡（随机迷宫+AI指挥）、你画我猜、6 人狼人杀（防泄密隔离）。</p>
+            <h3>7 款 AI 休闲小游戏</h3>
+            <p>五子棋、象棋、斗地主、麻将（听牌提示）、坦克动荡（避弹寻路+AI指挥）、你画我猜、狼人杀。</p>
           </div>
         </div>
       </section>
 
       <section id="download" class="section">
-        <h2 class="sectionTitle">全端获取与数据保护</h2>
-        <p class="sectionLead">覆盖安装会完整保留全部本地会话、附件与 Key，请勿先卸载再重装</p>
+        <h2 class="sectionTitle">全端下载</h2>
         <div class="dlGrid">
           <div class="dlCard">
-            <h3>🌐 Web / iOS Safari PWA</h3>
-            <p>无需安装直接打开即用；iPhone / iPad 在 Safari 点击「分享 → 添加到主屏幕」获得独立应用体验。</p>
+            <h3>🌐 Web / iOS PWA</h3>
+            <p>直接访问使用，Safari 可添加至主屏幕。</p>
             <div>
               <a class="btn btnPrimary btnCompact" href="./app/">立即进入 /app/</a>
             </div>
           </div>
           <div class="dlCard">
-            <h3>🤖 Android 原生 APK</h3>
-            <p>固定正式签名证书与 6 重校验安全自更新；API Key 经系统硬件 Keystore 加密存储。</p>
+            <h3>🤖 Android APK</h3>
+            <p>支持固定签名直接覆盖升级，保留全部本地数据。</p>
             <div>
               <a
                 class="btn btnCompact"
@@ -1220,8 +1215,8 @@
             </div>
           </div>
           <div class="dlCard">
-            <h3>💻 Windows / macOS 桌面端</h3>
-            <p>基于 Tauri v2 + Rust 构建，内置本地缓存后端与 SHA-256 安装包校验，支持 `.exe` / `.msi` / `.dmg`。</p>
+            <h3>💻 Windows / macOS</h3>
+            <p>Tauri v2 桌面端（.exe / .msi / .dmg），内置缓存代理与校验更新。</p>
             <div>
               <a
                 class="btn btnCompact"
