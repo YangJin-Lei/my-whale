@@ -1,22 +1,27 @@
 ---
 name: xlsx-design
-description: Production spreadsheet architecture, formula-first calculation integrity, multi-sheet modeling, and financial formatting standards for my-whale Excel workbooks.
+description: Adaptive, user-intent-first spreadsheet architecture covering workbook archetypes, formula-first calculation integrity, coordinate precision, and formatting standards.
 ---
 
 # XLSX Design Skill
 
-## 1. Formula-First Calculation Integrity
-- **NEVER Hardcode Derived Values**: Any total, subtotal, average, variance, ratio, growth rate, count, or conditional grade MUST use native Excel formulas (`=SUM(...)`, `=AVERAGE(...)`, `=MIN(...)`, `=MAX(...)`, `=COUNT(...)`, `=IF(...)`, cell arithmetic like `=B2*C2` or `=(C2-B2)/B2`).
-- **Standard Cell Addressing**: Column letters (`A, B, C...`) start at col index 0; Row `1` is the header row (`headers`), and data row `0` is Excel Row `2`. Verify every row/column coordinate before writing formulas.
-- **Clean Formula Syntax**: Keep formulas standard (`=SUM(B2:B6)`, `=IF(D2>0,"达标","待跟进")`) so both the built-in preview evaluator and Microsoft Excel / WPS calculate identically.
+## 0. Priority Contract (User Intent First)
+1. **Explicit User Overrides Win**: If the user specifies single-sheet vs multi-sheet layout, exact column names, fixed literal numbers, or simplified structure, follow the user's request unconditionally.
+2. **Smart Defaults When Unspecified**: Choose the cleanest workbook archetype matching the user's task.
+3. **Output Language**: Write workbook title, sheet names, headers, and text labels in the user's language.
 
-## 2. Workbook & Sheet Architecture
-- **Multi-Sheet Clarity**: For multi-dimensional requests (budgets, financial models, KPI trackers, project plans), organize into focused tabs such as `汇总看板` (Summary) + `明细数据` (Details), keeping each sheet name `<= 24` chars and free of `[]:*?/\`.
-- **Single-Row Header Discipline**: Put clean, descriptive column headers in `headers`, freeze the header row (`freezeHeader: true`), and keep each column semantically uniform (text label, currency, integer, percentage, or formula).
+## 1. Adaptive Workbook Archetypes
+Match structure complexity to real user needs—do not over-engineer simple lists or under-build financial models:
+- **Financial / Budget / KPI Models**: Split into focused tabs (e.g., `汇总看板` + `明细数据`), link summary cells across sheets (`明细数据!D8`), mark raw assumptions with `{ "v": ..., "input": true }` (renders blue), keep formula cells black, highlight totals via `totalRowIndices`, and assign explicit `currency` / `percent` formats.
+- **Simple Trackers / Checklists / Schedules / Rosters**: Keep as a single clean sheet (`freezeHeader: true`); do NOT force unnecessary summary tabs or artificial math columns when no calculation is needed.
+- **Analytical / Comparison Tables**: Include derived formula columns (variance `=C2-B2`, growth `=IF(B2=0,0,(C2-B2)/B2)`, share `=B2/$B$8`, or threshold tags `=IF(D2>=1,"达标","待提升")`).
 
-## 3. Visual Hierarchy & Formatting Standards
-- **Industry Color Convention**:
-  - Mark hardcoded input / assumption cells (`input: true`) so they render in deep blue text;
-  - Mark formula cells automatically in crisp black text;
-  - Mark summary/total rows via `totalRowIndices` (0-based indices into `rows`) for bold typography, tinted fill, and top/bottom accounting rules.
-- **Explicit Number Formats**: Assign `columnFormats` or cell `fmt` (`currency`, `percent`, `integer`, `number`, `general`) carefully so amounts display `¥1,234.56` and rates display `12.5%` instead of raw decimals like `0.125`.
+## 2. Formula Integrity & Coordinate Discipline
+- **Formula-First for Derived Values**: Any total, subtotal, average, min/max, count, ratio, or conditional label MUST use native Excel formulas starting with `=`. Never hardcode derived results.
+- **Supported Native Functions & Syntax**: `SUM`, `AVERAGE`/`AVG`, `MIN`, `MAX`, `COUNT`, `COUNTA`, `ROUND(x,n)`, `ABS`, `IF(cond,t,f)`, arithmetic (`+ - * /`), comparisons (`= <> > >= < <=`), ranges (`B2:B8`), and cross-sheet refs (`Sheet2!B2` or `'销售明细'!C4`).
+- **Exact Row/Column Mapping**: Column index 0 = `A`, 1 = `B`, 2 = `C`; `headers` is always Excel **Row 1**; `rows[0]` is Excel **Row 2**; `rows[k]` is Excel **Row `k + 2`**. Double-check every row index before writing formulas or `totalRowIndices` (0-based index into `rows`).
+
+## 3. Clean Schema & Visual Formatting
+- **Sheet Names**: Unique, `<= 24` chars, free of `\ / * ? : [ ]`.
+- **Consistent Column Semantics**: Align each column with `columnFormats` (`general`, `number`, `integer`, `currency`, `percent`). Keep raw numeric ratios as decimals (`0.125` with `percent` → `12.5%`, not `12.5` with `%` text) so formulas calculate cleanly.
+- **Theme Selection**: Pick `emerald_finance` for accounting/budgets, `executive_blue` for business operations, or `slate_modern` for minimalist rosters/schedules.

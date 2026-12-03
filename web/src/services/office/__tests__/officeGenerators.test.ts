@@ -495,9 +495,13 @@ describe('PowerPoint (.pptx) OOXML Generator', () => {
 
   it('audits slide layout quality, embeds PNG images & charts into PPTX, and builds formula-evaluated XLSX', async () => {
     expect(PPTX_DESIGN_SKILL).not.toMatch(/^---/)
-    expect(PPTX_DESIGN_SKILL.length).toBeLessThan(4000)
+    expect(PPTX_DESIGN_SKILL).toContain('User Intent First')
+    expect(PPTX_DESIGN_SKILL).toContain('FAF6F0')
+    expect(PPTX_DESIGN_SKILL.length).toBeLessThan(7000)
     expect(XLSX_DESIGN_SKILL).not.toMatch(/^---/)
-    expect(XLSX_DESIGN_SKILL.length).toBeLessThan(3500)
+    expect(XLSX_DESIGN_SKILL).toContain('User Intent First')
+    expect(XLSX_DESIGN_SKILL).toContain('Simple Trackers')
+    expect(XLSX_DESIGN_SKILL.length).toBeLessThan(4500)
 
     const audited = auditAndFixSlideDeck({
       title: '质检测试',
@@ -531,10 +535,16 @@ describe('PowerPoint (.pptx) OOXML Generator', () => {
             { kind: 'card', x: 10, y: 20, w: 120, h: 35, title: 'B' },
           ],
         },
+        {
+          id: 's6',
+          layout: 'chart',
+          title: '空图表回退',
+        },
       ],
     })
     expect(audited.deck.slides[0]?.title).toBe('年度技术总结报告')
-    expect(audited.deck.slides[2]?.layout).toBe('cards')
+    expect(audited.deck.slides[2]?.layout).toBe('bullets')
+    expect(audited.deck.slides[5]?.layout).toBe('bullets')
     const customBlocks = audited.deck.slides[4]?.blocks ?? []
     expect(customBlocks[1].w).toBeLessThanOrEqual(100)
     expect(customBlocks[1].y).toBeGreaterThanOrEqual(customBlocks[0].y + customBlocks[0].h)
