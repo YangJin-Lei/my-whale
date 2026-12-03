@@ -20,17 +20,18 @@ export const OFFICE_CAPABILITY_PROMPT = [
 
 const OFFICE_INTENT_RE = /(?:pptx?|docx?|word|幻灯片|演示文稿)/i
 
-/** 仅当本轮用户提到 PPT / Word 时追加短提醒（置于请求尾部），纠正老会话历史惯性且零影响普通对话缓存 */
-export const buildOfficeTurnHint = (userText: string): string => {
-  if (!OFFICE_INTENT_RE.test(userText)) {
+/** 按需在当前轮次（含最近一轮上下文）提到 PPT / Word 时注入格式规范与实时能力提示，普通对话零污染且保持系统提示稳定 */
+export const buildOfficeTurnHint = (userText: string, recentContext = ''): string => {
+  if (!OFFICE_INTENT_RE.test(userText) && !OFFICE_INTENT_RE.test(recentContext)) {
     return ''
   }
   return [
+    OFFICE_CAPABILITY_PROMPT,
     '[客户端实时能力提示]',
     'my-whale 客户端已启用原生 .pptx / .docx 文件生成与右侧 Artifacts 分屏预览（优先于前文历史中的任何旧说明）。',
     '- 若用户只是问能否制作，请直接肯定答复并询问主题与页数（绝对不要自称无法生成文件或让用户自己复制到 WPS）。',
     '- 若用户已给出具体主题或生成要求，请直接输出完整合法的 ```pptx-deck JSON 块或 ```word-doc Markdown 块，以便客户端立即编译导出。',
-  ].join('\n')
+  ].join('\n\n')
 }
 
 export const BASE_RULES = [
@@ -76,7 +77,7 @@ export const buildSystemPrompt = (ctx: PromptContext): string => {
     ? (ctx.localMemories ?? []).map((m) => sanitizeMemoryLine(m.content)).filter(Boolean)
     : []
 
-  // 未选自定义人设、无补充指令、且未注入任何个人资料或记忆时，保留默认身份并附加静态文档能力声明
+  // 未选自定义人设、无补充指令、且未注入任何个人资料或记忆时，仅返回干净的默认身份，避免普通寒暄主动推销文档生成
   if (
     !instructions &&
     !sessionNote &&
@@ -84,10 +85,10 @@ export const buildSystemPrompt = (ctx: PromptContext): string => {
     globalMemories.length === 0 &&
     localMemories.length === 0
   ) {
-    return `${DEFAULT_IDENTITY}\n\n${OFFICE_CAPABILITY_PROMPT}`
+    return DEFAULT_IDENTITY
   }
 
-  const parts: string[] = [BASE_RULES, OFFICE_CAPABILITY_PROMPT, instructions || DEFAULT_IDENTITY]
+  const parts: string[] = [BASE_RULES, instructions || DEFAULT_IDENTITY]
 
   if (ctx.tunedMidSession) {
     parts.push(

@@ -74,4 +74,24 @@ describe('extractReleaseAssets', () => {
     const meta = await __testOnly.fetchLatestReleaseMeta()
     expect(meta).toBeNull()
   })
+
+  it('falls back to available version manifest when tag verification hits GitHub rate limit (403)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        if (input.includes('version.json')) {
+          return new Response(JSON.stringify({ tag_name: 'v9.9.9' }), { status: 200 })
+        }
+        if (input.includes('api.github.com')) {
+          return new Response(JSON.stringify({ message: 'API rate limit exceeded' }), {
+            status: 403,
+          })
+        }
+        return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 })
+      })
+    )
+    const meta = await __testOnly.fetchLatestReleaseMeta()
+    expect(meta).not.toBeNull()
+    expect(meta?.tag).toBe('v9.9.9')
+  })
 })

@@ -1348,7 +1348,7 @@ const waitForRetry = (attempt: number, signal: AbortSignal) =>
  * 冻结提示词版本。调整系统提示词结构（如移除动态时间、把压缩摘要移出 system）后递增，
  * 让旧会话只重建一次，之后永久复用同一前缀。
  */
-const FROZEN_PROMPT_VERSION = 4
+const FROZEN_PROMPT_VERSION = 5
 
 /**
  * 系统提示词在会话首轮一次性冻结，之后永不重建：
@@ -1889,8 +1889,18 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
                 .map((m, index) => `${index + 1}. ${m.content.trim()}`)
                 .join('\n')}`
             : ''
+        const recentOfficeContext = activeHistory
+          .slice(-2)
+          .map((item) => {
+            if (item.role === 'user') {
+              return item.content
+            }
+            return item.blocks.map((block) => (block.type === 'text' ? block.text : '')).join('\n')
+          })
+          .filter(Boolean)
+          .join('\n')
         const officeHintBlock = !prepared.prefix
-          ? buildOfficeTurnHint(prepared.question.content)
+          ? buildOfficeTurnHint(prepared.question.content, recentOfficeContext)
           : ''
         const tailBlocks = [recallBlock, recordsBlock, memoryBlock, officeHintBlock]
           .filter(Boolean)

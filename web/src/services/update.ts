@@ -201,11 +201,47 @@ type LatestReleaseMeta = {
   verifiedRelease?: boolean
 }
 
-const verifyReleaseTagPublished = async (tag: string): Promise<LatestReleaseMeta | null> => {
+type VerifyTagResult =
+  | { status: 'published'; meta: LatestReleaseMeta }
+  | { status: 'not_published' | 'unreachable' }
+
+type FetchJsonResult =
+  | { ok: true; data: Record<string, unknown> }
+  | { ok: false; status: number | null }
+
+const fetchJsonDetailed = async (
+  url: string,
+  headers?: Record<string, string>
+): Promise<FetchJsonResult> => {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 8000)
+  try {
+    const response = await fetch(url, { headers, signal: controller.signal })
+    if (!response.ok) {
+      return { ok: false, status: response.status }
+    }
+    return { ok: true, data: (await response.json()) as Record<string, unknown> }
+  } catch {
+    return { ok: false, status: null }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+const fetchJsonWithTimeout = async (url: string, headers?: Record<string, string>) => {
+  const result = await fetchJsonDetailed(url, headers)
+  return result.ok ? result.data : null
+}
+
+const verifyReleaseTagPublished = async (tag: string): Promise<VerifyTagResult> => {
   const tagApi = `https://api.github.com/repos/YangJin-Lei/my-whale/releases/tags/${encodeURIComponent(tag)}`
-  const apiData = await fetchJsonWithTimeout(tagApi, { Accept: 'application/vnd.github+json' })
-  if (!apiData || !Array.isArray(apiData.assets)) {
-    return null
+  const res = await fetchJsonDetailed(tagApi, { Accept: 'application/vnd.github+json' })
+  if (!res.ok) {
+    return { status: res.status === 404 ? 'not_published' : 'unreachable' }
+  }
+  const apiData = res.data
+  if (!Array.isArray(apiData.assets)) {
+    return { status: 'not_published' }
   }
   const hasApk = apiData.assets.some(
     (item) =>
@@ -215,33 +251,20 @@ const verifyReleaseTagPublished = async (tag: string): Promise<LatestReleaseMeta
       (item as { browser_download_url: string }).browser_download_url.endsWith('-android.apk')
   )
   if (!hasApk) {
-    return null
+    return { status: 'not_published' }
   }
   const url =
     typeof apiData.html_url === 'string' && apiData.html_url.startsWith('https://')
       ? apiData.html_url
       : `${RELEASES_PAGE_URL}/tag/${tag}`
   return {
-    tag,
-    url,
-    assets: extractReleaseAssets(tag, apiData.assets),
-    verifiedRelease: true,
-  }
-}
-
-const fetchJsonWithTimeout = async (url: string, headers?: Record<string, string>) => {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 5000)
-  try {
-    const response = await fetch(url, { headers, signal: controller.signal })
-    if (!response.ok) {
-      return null
-    }
-    return (await response.json()) as Record<string, unknown>
-  } catch {
-    return null
-  } finally {
-    clearTimeout(timer)
+    status: 'published',
+    meta: {
+      tag,
+      url,
+      assets: extractReleaseAssets(tag, apiData.assets),
+      verifiedRelease: true,
+    },
   }
 }
 
@@ -350,9 +373,15 @@ const fetchLatestReleaseMeta = async (): Promise<LatestReleaseMeta | null> => {
     }
   }
   if (best && !best.verifiedRelease) {
-    // 防止 GitHub Pages / main package.json 比 Android CI Release 早产出导致 404；未核实通过绝不暴露为可用更新
+    // 防止 GitHub Pages / main package.json 比 Android CI Release 早产出导致 404；未发布(404/无APK)绝不暴露，限流或超时时回退至已确认版本或可用清单
     const confirmed = await verifyReleaseTagPublished(best.tag)
-    return confirmed ?? verifiedApi
+    if (confirmed.status === 'published') {
+      return confirmed.meta
+    }
+    if (confirmed.status === 'not_published') {
+      return verifiedApi
+    }
+    return verifiedApi ?? best
   }
   if (best) {
     return best
@@ -361,7 +390,8 @@ const fetchLatestReleaseMeta = async (): Promise<LatestReleaseMeta | null> => {
   const rawPkg = await fetchJsonWithTimeout(`${RAW_PACKAGE_URL}?t=${Date.now()}`)
   if (rawPkg && typeof rawPkg.version === 'string' && rawPkg.version.trim()) {
     const tag = `v${rawPkg.version.trim().replace(/^v/i, '')}`
-    return await verifyReleaseTagPublished(tag)
+    const confirmed = await verifyReleaseTagPublished(tag)
+    return confirmed.status === 'published' ? confirmed.meta : null
   }
 
   return null

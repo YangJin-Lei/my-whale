@@ -314,14 +314,18 @@ describe('PowerPoint (.pptx) OOXML Generator', () => {
       memoryEnabled: false,
       memories: [],
     })
-    expect(sysPrompt).toContain(DEFAULT_IDENTITY)
-    expect(sysPrompt).toContain('pptx-deck')
-    expect(sysPrompt).toContain('word-doc')
-    expect(sysPrompt).not.toContain('我不能直接生成')
+    expect(sysPrompt).toBe(DEFAULT_IDENTITY)
+    expect(sysPrompt).not.toContain('pptx-deck')
+    expect(sysPrompt).not.toContain('word-doc')
 
-    expect(buildOfficeTurnHint('你会做ppt吗')).toContain('pptx-deck')
+    const pptHint = buildOfficeTurnHint('你会做ppt吗')
+    expect(pptHint).toContain('pptx-deck')
+    expect(pptHint).toContain('word-doc')
+    expect(pptHint).toContain('绝对不要自称无法生成文件')
     expect(buildOfficeTurnHint('帮我生成Word方案')).toContain('word-doc')
+    expect(buildOfficeTurnHint('你好')).toBe('')
     expect(buildOfficeTurnHint('今天天气怎么样')).toBe('')
+    expect(buildOfficeTurnHint('封面加个姓名', '帮我生成一份年度总结 PPT')).toContain('pptx-deck')
 
     expect(isValidAnchorRect({ width: 0, height: 0 })).toBe(false)
     expect(isValidAnchorRect({ width: 24, height: 24 })).toBe(true)
