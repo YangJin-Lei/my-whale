@@ -1,73 +1,79 @@
 <div align="center">
-  <img src="./web/src/assets/logo.png" width="120" alt="my-whale logo" />
+  <img src="./web/src/assets/logo.png" width="116" alt="my-whale logo" />
   <h1>my-whale</h1>
-  <p>基于 <code>deepseek-ai/chat-demo</code> 二次开发的本地优先 DeepSeek 第三方全端客户端（Web / iOS PWA + Android + Tauri 桌面端）</p>
-  <p>支持零后端本地直连 DeepSeek API、引导配 Key 与余额监控、自定义人设、全局与单对话局部记忆、历史对话 ZIP v3 无损迁移。</p>
+  <p>基于 <code>deepseek-ai/chat-demo</code> 深度演进的本地优先 AI 全端工作台（Web / iOS PWA · Android · Windows / macOS）</p>
+  <p>支持官方 DeepSeek API 与 OpenAI / Anthropic 兼容自定义接口，集成对话直出 PPT / Word 文档工坊（Claude 风格右侧分屏）、三端本地缓存与联网检索、双层记忆与全量加密备份、多引擎语音、多桌宠聊天室及 7 款 AI 小游戏。</p>
 </div>
 
 ---
 
-> **声明 / Notice**：本项目（`my-whale`）基于 [deepseek-ai/chat-demo](https://github.com/deepseek-ai/chat-demo)（MIT 协议）进行二次开发，属于**第三方开源客户端，并非 DeepSeek 官方应用**。所有 API Key、对话记录、人设与记忆数据均仅保存在本地设备，仅在发起对话或后台提炼记忆时直连 DeepSeek 官方 API。
-
-## 界面演示（按使用顺序）
-
-### 1. 首次启动引导与数据迁移
-引导获取、复制并验证 DeepSeek API Key，支持一键粘贴并可在首次启动时直接导入 DeepSeek 网页版导出的历史对话压缩包。
-
-![首次启动引导](./resources/png/1.png)
-
-### 2. 全局记忆、「关于我」与后台提炼设置
-支持配置「使用记忆」与「自动记忆」、填写全局「关于我」档案、搜索/分类/置顶/导入导出全局记忆条目，并支持一键从当前对话提炼记忆。
-
-![记忆设置界面](./resources/png/2.png)
-
-### 3. 导入历史后的对话上下文与「记住这条」
-导入 DeepSeek 网页版历史对话压缩包后即可无缝延续原有上下文；每条消息下方均提供「记住这条」，支持一键存入全局记忆或当前对话的局部记忆。
-
-![导入历史后的对话界面](./resources/png/3.png)
+> **声明 / Notice**：本项目基于 [deepseek-ai/chat-demo](https://github.com/deepseek-ai/chat-demo)（MIT 协议）进行二次开发，属于**第三方开源客户端，并非 DeepSeek 官方应用**。所有 API Key、对话历史、附件原件、人设、记忆与桌宠配置均仅存储在本地设备（Android 端 Key 采用 Keystore 硬件加密），仅在对话、记忆提炼、自建联网检索或小游戏推演时与用户配置的 API 通信。
 
 ---
 
-## 核心特性
+## 在线体验与全端获取
 
-### 1. 引导配 Key 与余额监控
-- **零门槛引导**：内置 DeepSeek 开放平台创建 Key 的步骤指引、系统默认浏览器跳转（适配 Android 与桌面端）、剪贴板一键粘贴与格式校验。
-- **实时余额与安全提示**：侧边栏及设置页实时查询并展示赠金 / 充值余额；附带「官网用量」快捷入口与 API Key 泄露排查提示，支持随时退出/清除本地 API Key。
+- **在线官网与交互演示**：GitHub Pages 官网首页（`/`）提供多场景自动与交互演示，点击 **`/app/`** 可直接打开 **Web / iOS PWA**（支持 Safari「添加到主屏幕」）。
+- **桌面端 & Android 安装包**：前往 [GitHub Releases](https://github.com/YangJin-Lei/my-whale/releases) 下载：
+  - Android：`my-whale-v*-android.apk`（固定正式签名，支持直接覆盖升级保留全部数据；内置应用内更新与 6 重校验）
+  - Windows：`my-whale-v*-windows-x64-setup.exe` / `.msi`
+  - macOS：`my-whale-v*-macos-aarch64.dmg` / `x64.dmg`
 
-### 2. 自定义人设与试聊机制
-- **自定义人设**：支持创建、编辑、复制人设，支持上传头像图片（自动压缩并限制体积）、设置默认人设与开场白、配置人设级默认「深度思考 / 智能搜索」开关。
-- **试聊与保存**：试聊会话默认不污染左侧历史列表，支持一键「保存到对话列表」转正为持久会话。
-- **会话级快照与热更新**：历史会话保留创建时的人设快照；当人设模板修改后，会话顶部会提示是否同步更新。
+---
 
-### 3. 双层记忆系统（全局记忆 + 单对话局部记忆）
-- **全局记忆与「关于我」**：在 `设置 → 记忆` 中维护全局「关于我」个人背景与长期记忆条目，跨对话按规则注入系统提示词。
-- **单对话局部记忆与隔离模式**：
-  - 每个对话独立维护自己的 `localMemories`，可在会话人设面板中查看、手动添加或删除。
-  - 默认模式为「全局记忆 + 本对话局部记忆」。
-  - 可在单个对话中勾选**「仅使用本对话局部记忆（不用全局记忆）」**：开启后该对话将跳过「关于我」与全局记忆，且该对话产生的「自动记忆」仅写入本对话的局部记忆。
-  - 在消息操作中点击**「记住这条」**时，可自由选择保存到「全局记忆」或「本对话局部记忆」。
-- **后台自动提炼 + 手动即时提炼**：对话完成一轮后自动在后台静默提炼高价值记忆（打开设置弹窗时立即触发待执行任务）；同时在 `设置 → 记忆` 提供「从当前对话提炼」按钮随时触发并提示结果。
-- **无痕会话**：开启无痕后不读取任何全局/局部记忆，也不写入任何自动记忆。
+## 核心特性（v0.2.4）
 
-### 4. 数据迁移与多端互通
-- **ZIP v3 历史归档**：兼容 DeepSeek 官方网页版导出的历史对话 ZIP（v3 格式），完整保留分支树、图片附件、会话人设快照、局部记忆及隔离配置；Android 端支持通过系统文件选择器导入与系统分享/下载目录导出。
-- **人设与记忆备份（`my-whale-profile.json`）**：支持一键导出/导入个人人设、全局记忆与「关于我」，支持合并或替换两种模式。
+### 1. 文档工坊（Office Studio）与 Claude 风格右侧分屏
+- **对话直出 `.pptx` / `.docx` 文件卡片**：在主对话直接让 AI 制作 PPT 或生成正式 Word 报告，气泡内自动渲染为带有微缩封面、页数与下载按钮的文件卡片。
+- **Claude Artifacts 风格右侧分屏**：点击卡片即可在右侧展开分屏面板查看与精修（支持桌面端全屏展开 / 移动端全屏抽屉），左侧对话流可随时继续交流。
+- **零依赖原生 OOXML 引擎**：纯 TypeScript 编译符合 ISO/IEC 29500 标准的 `.pptx` 与 `.docx` 文件（兼容 PowerPoint / WPS / LibreOffice / Word），支持 11 种幻灯片版式（含 `custom` 自由坐标区块）、6 套 PPT 配色主题、3 套 Word 排版风格、演讲备注、原生表格、GFM 列表/代码块与 Word `PAGE / NUMPAGES` 页码。
+- **AI 自由修改当前页 + 撤销**：在右侧面板底部直接提要求（如“改成两栏对比 / 换深蓝风格 / 补充数据指标”），AI 仅重写当前页并支持单页多步撤销。
 
-### 5. 全端覆盖（Web / iOS PWA / Android / Tauri 桌面端）
-- **Web 端 & iOS PWA**：React 18 + TypeScript + Zustand + IndexedDB（`idb`）+ Rspack，支持流式 SSE、深度思考、智能搜索、链接阅读、GFM Markdown、KaTeX 公式、Prism 代码高亮与 Mermaid 图表；内置 `manifest.webmanifest` 与离线 Service Worker，支持通过 GitHub Pages 纯静态部署并由 iPhone Safari「添加到主屏幕」作为全屏 PWA 使用。
-- **Android 端**：基于 Capacitor 8 打包为原生 APK，适配 Android 15/16 Edge-to-Edge 状态栏安全区与软键盘视口，通过 `@capacitor/browser`（调用系统默认浏览器）、`@capacitor/clipboard`、`@capacitor/filesystem` 与 `@capacitor/share` 对接原生系统能力。
-- **桌面端（Tauri v2）**：轻量级原生桌面壳，直接复用 `web/dist` 构建 Windows（`.exe` / `.msi`）与 macOS（`.dmg`）安装包，支持调用系统默认浏览器打开官网控制台与本地文件导入导出。
-- **语音模式开关**：语音输入（麦克风）与回复朗读默认关闭，可在 `设置 → 通用设置 → 语音模式` 中按需开启。
+### 2. 官方 & 自定义多厂商 API + 余额监控
+- **零门槛配 Key 引导**：内置 DeepSeek 开放平台获取步骤指引、一键跳转官网、剪贴板粘贴与格式校验。
+- **自定义接口一键切换**：在 `设置 → 数据管理` 可配置并验证任意 **OpenAI 兼容** 或 **Anthropic 兼容** 第三方 API，随时在官方 DeepSeek 与自定义接口之间无缝切换（所有插件、文档工坊、记忆提炼、小游戏与桌宠统一生效）。
+- **实时余额与用量直达**：侧边栏展示赠金/充值余额与官网用量快捷链接。
 
-### 6. AI 休闲对弈小游戏（侧栏 + 电脑端放大独立弹窗 + 2.5D 棋牌桌）
-- **可扩展插件式 `game/` 架构**：支持电脑端一键「放大」弹出独立大窗口；内置 **五子棋**（移动端拖动放大镜精确落子）、**中国象棋**、**斗地主**（三人桌宠独立思考、算牌 ≤ 5 次、60s 限时、语音包扩展接口）、**你画我猜**（手绘白板 & HTML 程序绘图、DeepSeek 官方识图猜成语、胜方轮换 HTML 出题）与 **狼人杀**（6 人多桌宠全明星局，2 狼 1 预 1 女巫 2 民严格视角隔离），并展示 **麻将（即将上线）** 预告。
-- **大模型亲思考，代码仅作裁判**：每一手 AI 落子/叫牌/出牌均由 DeepSeek API 实时思考并返回（严格隔离他家暗牌），本地 TypeScript 引擎严格担任规则裁判，思考过程默认折叠、主气泡仅显示口语台词并支持可选 TTS 语音播报。
+### 3. 三端本地缓存后端、双轨联网检索与分级上下文压缩
+- **三端同步缓存代理**：Node（`cache-server/`）、Android Java（`LocalCacheServer.java`）与 Tauri Rust（`local_cache.rs`）共用统一缓存协议与 SSRF 内网过滤，本地优先命中且不可达时静默回退直连，不卡死对话。
+- **双轨联网检索**：默认走 DeepSeek 官方联网搜索，可在 `设置 → 通用设置` 开启**内置搜索与页面抓取**；当内置搜索引擎无结果或受限时自动透传并回退给官方检索。
+- **论文分级上下文压缩**：支持轻度 / 中度 / 重度压缩档位与手动触发，静态摘要固定写入系统区不破坏 DeepSeek KV 前缀缓存命中，按需 Evidence 仅拼在当轮提问末尾。
 
-### 7. 可微调助手（`my-whale助手`）与全端通用桌宠库
-- **同会话可微调助手（`my-whale助手`）**：支持在欢迎页一键配置或直接在对话内修改助手头像、名称与人设语气，在同一会话内无缝切换设定并继续聊天，不丢失历史消息与记忆。
-- **全端悬浮桌宠与通用上传（`设置 → 桌宠`）**：支持自由拖拽、点击弹出输入框语音/打字提问与文字回复；内置「经典桌宠（奶蛙）」、「Chiikawa 系列」与「宠物自选库（嫦娥、小黄、ikkun、柯南、SproutPal、奶龙、皮卡丘、那兔、小新）」，并支持本地上传自定义图片或 `pet.json + spritesheet` 扩展包。
+### 4. 自定义人设、同会话微调与双层记忆系统
+- **自定义人设与试聊**：支持创建/复制人设、上传头像图片、设置开场白与默认思考/搜索开关；试聊不污染左侧历史列表，满意后一键转正保存。
+- **同会话微调助手（`my-whale助手`）**：无需新开对话即可在当前会话中途修改助手头像、名称或语气指令并继续聊天。
+- **双层记忆与隔离**：维护全局「关于我」+ 全局记忆条目，以及单对话独立 `localMemories`；支持「仅使用本对话局部记忆」隔离模式、「无痕会话」、「记住这条」、以及对话结束后台静默提炼与手动即时提炼。
 
-> **测试覆盖说明**：开发者日常使用 Android 与 Windows 设备，未持有 iPhone / iPad / Mac 设备进行实机测试；iOS PWA 与 macOS 构建产物基于标准 Web 规范与 GitHub Actions 自动化流程提供，尚未经过苹果端真机实测，欢迎苹果设备用户反馈使用体验。
+### 5. 全量加密备份、官方归档互通与硬件安全
+- **全量加密备份（`my-whale-backup-YYYY-MM-DD.zip`）**：完整打包全部历史会话（含分支树、人设快照、压缩记录）、**所有图片及 PDF / DOCX / TXT / ZIP 附件原件二进制**、人设、记忆、自定义桌宠与设置；设密码时使用 `PBKDF2-HMAC-SHA256`（310,000 次）+ `AES-256-GCM` 加密保存 API Key；恢复走 IndexedDB 单事务原子替换或合并去重。
+- **DeepSeek 官方 ZIP v3 互通**：支持导入与导出 DeepSeek 网页版标准 `deepseek_data-*.zip` 归档，延续原有对话分支与图片上下文。
+- **本地存储与 Key 硬件保护**：Android WebView 永久锁定 `https://localhost` 同源存储并禁止清理；API Key 与讯飞密钥通过 Android Keystore（`AES/GCM/NoPadding`）加密保管。
+
+### 6. 多引擎语音（按需轻量）
+- 支持浏览器/系统语音输入（麦克风）与多引擎回复朗读：
+  - **官方 / 默认语音**
+  - **轻量本地语音（Sherpa-ONNX）**：模型不打包进基础安装包，按需在线下载
+  - **科大讯飞 TTS**：提前接入三元组（`APPID` / `APIKey` / `APISecret`）填入即可使用，享官网免费每日 500 次额度
+
+### 7. 多桌宠同屏与桌宠聊天室
+- **全端悬浮桌宠**：桌面与移动端均可开启多只桌宠同屏显示、自由拖拽与大小调节；内置多套精美精灵与自选库（奶蛙、Chiikawa、奶龙、ikkun、柯南、小新等），并支持本地上传自定义图片或 `pet.json + spritesheet`。
+- **桌宠聊天室**：多只桌宠按自然节奏连贯互动群聊，支持 `@宠物名` 插话、各桌宠独立 API 调试，并可一键**保存会话**转入主对话流中继续与多个桌宠群聊。
+
+### 8. 7 款 AI 休闲对弈小游戏
+- **独立 2.5D 棋牌桌与大窗对弈**：内置 **五子棋**、**中国象棋**、**斗地主**（真实扑克牌面、连对理牌、炸弹特效、自动要不起）、**麻将**（34 张 SVG 牌面、听牌与绝张提示）、**坦克动荡**（随机迷宫、自动避弹寻路 + 混合 LLM 战术指挥官）、**你画我猜**（成语出题、手绘/HTML 绘图、官方识图）、**狼人杀**（6 人全明星视角隔离局）。
+- **防泄密与省流**：斗地主、麻将、狼人杀、你画我猜等暗牌游戏严格屏蔽原始思维链避免底牌泄露；支持对局记录回看/续玩与决策缓存省流。
+
+---
+
+## 界面预览（初始配置演示）
+
+> 下面 3 张为主配置与记忆导入演示图；完整的多场景实时交互效果可直接在 **GitHub Pages 官网** 观看。
+
+| 1. 首次启动引导与数据迁移 | 2. 记忆、「关于我」与自动提炼 | 3. 历史上下文延续与「记住这条」 |
+| :---: | :---: | :---: |
+| ![首次启动引导](./resources/png/1.png) | ![记忆设置界面](./resources/png/2.png) | ![导入历史后的对话界面](./resources/png/3.png) |
+
+> **测试覆盖说明**：开发者日常使用 Android 与 Windows 设备，未持有 iPhone / iPad / Mac 设备进行真机实测；iOS PWA 与 macOS 安装包基于标准 Web 规范与 GitHub Actions 自动化构建提供，欢迎苹果设备用户反馈使用体验。
 
 ---
 
@@ -75,23 +81,32 @@
 
 ```text
 my-whale/
-├── web/                              # Web 前端与 iOS PWA 源码
-│   ├── public/                       # PWA 清单、Apple 桌面图标与 Service Worker
+├── web/                              # Web 前端与 iOS PWA 核心（React 18 + Zustand + Rspack）
+│   ├── public/                       # PWA 清单、图标与离线 Service Worker
 │   ├── src/
-│   │   ├── components/               # UI 组件（对话、引导、人设、记忆、设置等）
-│   │   ├── game/                     # 可扩展 AI 对弈小游戏模块（五子棋、中国象棋、LLM 裁判驱动、2.5D 棋盘抽屉）
-│   │   ├── pet/                      # 全端悬浮桌宠模块（多系列精灵图驱动、语音与气泡交互）
-│   │   ├── services/                 # API、余额、对话状态、历史 ZIP、人设、记忆逻辑
-│   │   ├── platform/                 # Capacitor / Tauri 原生桥接
-│   │   └── i18n/                     # 中英文国际化文案
-│   ├── capacitor.config.ts           # Capacitor Android 工程配置
+│   │   ├── app/                      # 根布局、移动端视口与安全区适配
+│   │   ├── capabilities/             # PDF / DOCX / XLSX / PPTX / EPUB 等附件解析
+│   │   ├── components/
+│   │   │   ├── office/               # 文档工坊右侧分屏面板、16:9 画布与单页样式编辑器
+│   │   │   ├── markdown/             # GFM / 代码高亮 / Mermaid / 对话内嵌文档产物卡片
+│   │   │   └── ...                   # 对话、引导、人设、记忆、全量备份与设置弹窗
+│   │   ├── game/                     # 7 款 AI 对弈小游戏与历史对局引擎
+│   │   ├── pet/                      # 多桌宠精灵系统与桌宠聊天室
+│   │   ├── services/
+│   │   │   ├── office/               # 零依赖 .docx / .pptx OOXML 编译器与 AI 生成/改版引擎
+│   │   │   ├── chat/                 # 会话树、KV 前缀保护、分级压缩、历史归档互通
+│   │   │   ├── speech/               # 多引擎 TTS（官方 / 按需本地 / 科大讯飞）
+│   │   │   └── ...                   # API 客户端、全量加密备份、记忆、更新检测、加密存储
+│   │   ├── platform/                 # Capacitor / Tauri 原生能力桥接
+│   │   └── i18n/                     # 中英文双语文案
+│   ├── capacitor.config.ts           # Capacitor Android 工程配置（锁定 https://localhost）
 │   └── package.json
-├── desktop/                          # Tauri v2 轻量桌面端工程
-├── android/                          # Android 原生工程（Gradle + Capacitor）
-├── site/                             # GitHub Pages 官网引导页（首页 + /app/）
-├── .github/workflows/                # GitHub Pages 部署与 v* Tag 多端发版工作流
-├── docs/                             # 架构与迁移设计文档
-└── resources/png/                    # README 与官网演示截图
+├── cache-server/                     # 独立 Node.js 本地缓存与增强检索/抓取代理服务
+├── desktop/                          # Tauri v2 桌面端（Rust 内置 local_cache 与安全更新器）
+├── android/                          # Capacitor 8 Android 原生工程与 Java 本地服务/插件
+├── site/                             # GitHub Pages 多场景交互式官网演示页（/ + /app/）
+├── .github/workflows/                # Pages 部署与 v* Tag 多端签名/打包工作流
+└── resources/png/                    # 引导与记忆界面截图
 ```
 
 ---
@@ -99,89 +114,62 @@ my-whale/
 ## 快速开始
 
 ### 环境要求
-- Node.js >= 20 & pnpm
-- Android 构建（可选）：JDK 21 + Android SDK（Android Studio）
-- 桌面端构建（可选）：Rust 工具链（`rustc` / `cargo`）与对应平台构建工具（Windows WebView2）
+- **Node.js >= 20** & **pnpm**
+- **Android（可选）**：JDK 21 + Android SDK
+- **桌面端（可选）**：Rust 工具链（`rustc` / `cargo`）+ 平台 WebView（Windows WebView2）
 
-### 1. 运行 Web 端
+### 1. Web 前端开发、测试与构建
 
 ```bash
 cd web
 pnpm install
-pnpm dev
-```
-
-常用检查与构建命令：
-
-```bash
+pnpm dev       # 本地开发服务器
 pnpm type      # TypeScript 类型检查
 pnpm lint      # Oxlint 代码规范检查
+pnpm test      # Vitest 自动化测试（含 OOXML 往返解析、加密、游戏与安全回归测试）
 pnpm build     # 生产构建（输出到 web/dist）
 ```
 
-### 2. 构建 Android APK
+### 2. 独立本地缓存后端（桌面浏览器调试可选）
 
-先编译 Web 产物并同步到 Android 工程：
+```bash
+cd cache-server
+node server.mjs
+```
+
+### 3. 构建 Android APK
 
 ```bash
 cd web
-pnpm android:sync
-```
-
-然后使用 Gradle 构建 Debug APK（需确保环境变量 `JAVA_HOME` 指向本机 JDK 21，且 `ANDROID_HOME` 指向 Android SDK）：
-
-```bash
-# macOS / Linux
-cd ../android
-./gradlew assembleDebug --no-daemon
-
-# Windows (PowerShell)
-cd ..\android
-.\gradlew.bat assembleDebug --no-daemon
-```
-
-构建完成后 APK 位于：
-
-```text
-android/app/build/outputs/apk/debug/app-debug.apk
-```
-
-### 3. 构建 Tauri v2 桌面端
-
-```bash
-cd desktop
-pnpm install
 pnpm build
+pnpm exec cap sync android
+
+cd ../android
+# Windows PowerShell（需配置好 JAVA_HOME 与 ANDROID_HOME）
+.\gradlew.bat assembleDebug --no-daemon
+# 输出：android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Windows 安装包输出在 `desktop/src-tauri/target/release/bundle/`（包含 `.exe` 与 `.msi`）。
+> 仓库与 GitHub Actions 启用了正式发布签名保护；正式 Release APK 校验固定 SHA-256 指纹，切勿更换或公开正式 keystore。
 
-### 4. GitHub Pages 与多端自动发版
-- **GitHub Pages（Web / iOS PWA）**：在仓库 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**，推送 `main` 后会自动部署官网引导页（`/`）与 PWA 应用（`/app/`）。
-- **GitHub Releases 自动打包**：推送 `v*` 标签（如 `git tag v0.1.0 && git push origin v0.1.0`）即可自动构建 Android APK 与 Windows / macOS 桌面端安装包并发布到 Releases。
-- **应用内自更新与国内多源加速**：客户端启动及 `设置 → 通用设置 → 应用版本` 会并行检测 GitHub Releases API、GitHub Pages 版本清单与 jsDelivr CDN（`fastly`/`gcore`），并在开启「更新加速」时优先通过可配置的「加速镜像」（默认 `https://ghfast.top/`，失败自动回退直连 GitHub）在应用内下载安装包并覆盖更新。
+### 4. 构建与测试 Tauri v2 桌面端
 
-### 5. 更新与数据保留（防止覆盖/重装丢数据）
-- **保留原数据规则**：Web / iOS PWA、Tauri 桌面端及 Android 同签名 APK 在**直接覆盖安装更新**时，本地 IndexedDB（对话、人设、记忆）与 `localStorage`（API Key、设置）会完整保留；**切勿先卸载再重装**，卸载会清空系统沙盒内的全部本地数据。
-- **定期备份建议**：每次换设备或重装前，务必先通过 `设置 → 数据管理 → 导出所有历史对话`（ZIP）和 `设置 → 记忆 → 导出人设与记忆`（JSON）备份数据。
-- **Android 固定签名（重要）**：若希望用户后续从 GitHub Releases 下载新版 APK 时直接覆盖安装而不触发签名冲突，请在仓库 **Settings → Secrets and variables → Actions** 配置一次固定签名证书：
-  1. 本地生成签名证书：`keytool -genkey -v -keystore my-whale-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias my-whale`
-  2. 将证书转 Base64（例如 Linux/macOS `base64 -w 0 my-whale-release.jks`，Windows PowerShell `[Convert]::ToBase64String([IO.File]::ReadAllBytes("my-whale-release.jks"))`）并写入 Secrets：
-     - `ANDROID_KEYSTORE_BASE64`
-     - `ANDROID_KEYSTORE_PASSWORD`
-     - `ANDROID_KEY_ALIAS`
-     - `ANDROID_KEY_PASSWORD`
+```bash
+cd desktop/src-tauri
+cargo test     # 运行 Rust 单元测试（本地缓存代理 / SSRF 拦截 / 安装包 SHA-256 与魔数校验）
 
----
+cd ..
+pnpm install
+pnpm build     # Windows 产物位于 desktop/src-tauri/target/release/bundle/
+```
 
-## 隐私与计费提示
-
-1. **本地存储**：API Key、对话历史（IndexedDB）、人设与记忆均保存在用户本机，无第三方中转服务器。
-2. **计费说明**：正常对话以及开启「自动记忆 / 从当前对话提炼」均按 DeepSeek 官方 API 标准计费，请留意余额与官网用量。
-3. **Key 安全**：请勿泄露个人 API Key；若侧边栏余额出现异常变动，请立即前往 DeepSeek 官网查看用量并轮换 Key。
+### 5. 更新与数据保护提示
+- **直接覆盖安装**：Android（同正式签名）、Tauri 桌面端与 PWA 直接覆盖升级时，对话、附件、人设与 API Key 会完整保留；**切勿先卸载再安装**。
+- **全量加密迁移**：更换设备或卸载测试版前，请先在 `设置 → 数据管理 → 全量加密备份` 导出 `.zip`（设密码可加密携带 API Key）。
+- **应用内自更新**：客户端内置多源更新检测（GitHub Releases + GitHub Pages `version.json` + jsDelivr）及可配置加速镜像，并严格校验 APK 签名指纹与桌面安装包 SHA-256 / 文件头。
 
 ---
 
-## 开源协议
+## 开源协议与致谢
 
 本项目基于 **MIT License** 开源，衍生自 [deepseek-ai/chat-demo](https://github.com/deepseek-ai/chat-demo)（MIT License）。桌宠精灵图素材致谢开源项目 `codex-pet-naiwa`（MIT License）与 `pet_chiikawa`。
